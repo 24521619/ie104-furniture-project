@@ -119,6 +119,89 @@ const GOOD = { name: 'Bùi Đức Phúc', phone: '0912 345 678', email: '', city
   ok((await D('GET', '/api/orders/' + myCode)).status === 200, 'mở được chi tiết đơn cũ');
   ok((await B('GET', '/api/orders')).json.data.every(o => o.code !== myCode), 'người khác không thấy đơn này');
 
+  // Kiểm tra bảo mật khi chuyển đổi tài khoản
+  console.log('\nBảo mật khi chuyển tài khoản');
+
+  const E = client();
+
+  const secondEmail =
+    `kiemtra-switch-${Date.now()}@example.com`;
+
+  // Tạo một tài khoản khác
+  r = await E('POST', '/api/auth/register', {
+    name: 'Tai Khoan B',
+    email: secondEmail,
+    password: 'matkhau123'
+  });
+
+  ok(
+    r.status === 201,
+    'tạo tài khoản B thành công'
+  );
+
+  // Tài khoản A đang đăng nhập trên client D
+  await D('POST', '/api/cart', {
+    productId: 'side-table',
+    qty: 1
+  });
+
+  r = await D('POST', '/api/orders', GOOD);
+
+  const switchCode = r.json?.data?.code;
+
+  ok(
+    r.status === 201 && !!switchCode,
+    'tài khoản A tạo đơn hàng thành công'
+  );
+
+  // Chuyển trực tiếp từ A sang B, không đăng xuất
+  r = await D('POST', '/api/auth/login', {
+    email: secondEmail,
+    password: 'matkhau123'
+  });
+
+  ok(
+    r.status === 200 &&
+    r.json?.data?.email === secondEmail,
+    'chuyển trực tiếp từ tài khoản A sang B'
+  );
+
+  // B không được thấy đơn hàng của A trong danh sách
+  r = await D('GET', '/api/orders');
+
+  ok(
+    !!switchCode &&
+    r.status === 200 &&
+    Array.isArray(r.json?.data) &&
+    r.json.data.every(o => o.code !== switchCode),
+    'tài khoản B không thấy đơn hàng của A'
+  );
+
+  // B không được truy cập trực tiếp bằng mã đơn
+  r = await D('GET', '/api/orders/' + switchCode);
+
+  ok(
+    !!switchCode && r.status === 404,
+    'tài khoản B không mở được chi tiết đơn của A'
+  );
+
+  // Đăng nhập lại tài khoản A
+  r = await D('POST', '/api/auth/login', {
+    email,
+    password: 'matkhau123'
+  });
+
+  const restoredOrder =
+    await D('GET', '/api/orders/' + switchCode);
+
+  ok(
+    !!switchCode &&
+    r.status === 200 &&
+    restoredOrder.status === 200 &&
+    restoredOrder.json?.data?.code === switchCode,
+    'tài khoản A vẫn xem được đơn của chính mình'
+  );
+
   console.log('\nKhác');
   r = await A('GET', '/api/khong-co');
   ok(r.status === 404 && r.json.error.message, 'API không tồn tại → 404 JSON');

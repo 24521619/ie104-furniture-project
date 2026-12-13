@@ -1,102 +1,288 @@
+
 // Kho tài khoản người dùng.
-// - Mật khẩu được băm bằng scrypt (có sẵn trong Node.js, không cần cài thêm) + salt ngẫu nhiên.
-// - Tài khoản lưu vào file JSON (mặc định backend/data/users.json) nên khởi động lại server vẫn còn.
-// - Mỗi tài khoản giữ danh sách mã đơn đã đặt để xem lại ở trang "Đơn hàng của tôi".
+// Lưu trữ bằng JSON, không sử dụng Database.
+// Mật khẩu được băm bằng scrypt và salt ngẫu nhiên.
 
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const FILE = process.env.USERS_FILE || path.join(__dirname, '..', 'data', 'users.json');
+// Cho phép cấu hình đường dẫn lưu dữ liệu khi deploy
+const FILE = process.env.USERS_FILE ||
+  path.join(__dirname, '..', 'data', 'users.json');
+
 const KEYLEN = 64;
 
-let db = { users: {}, orders: {} }; // users: { email: {...} }, orders: { code: đơn } (đơn của khách có tài khoản)
+let db = {
+  users: {},
+  orders: {}
+};
+
 let loaded = false;
+
+// ==================== ĐỌC DỮ LIỆU JSON ====================
 
 function load() {
   if (loaded) return;
-  loaded = true;
+
   try {
-    const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    db = { users: raw.users || {}, orders: raw.orders || {} };
+    const raw = JSON.parse(
+      fs.readFileSync(FILE, 'utf8')
+    );
+
+    // Kiểm tra cấu trúc dữ liệu JSON
+    const isObject = value =>
+      value !== null &&
+      typeof value === 'object' &&
+      !Array.isArray(value);
+
+    if (
+      !isObject(raw) ||
+      !isObject(raw.users) ||
+      !isObject(raw.orders)
+    ) {
+      throw new Error('Cấu trúc dữ liệu JSON không hợp lệ.');
+    }
+
+    db = {
+      users: raw.users,
+      orders: raw.orders
+    };
+
   } catch (e) {
-    if (e.code !== 'ENOENT') console.error('[users] Không đọc được', FILE, '- bắt đầu với dữ liệu trống:', e.message);
+
+    // Chỉ tạo dữ liệu trống nếu file chưa tồn tại
+    if (e.code === 'ENOENT') {
+      db = {
+        users: {},
+        orders: {}
+      };
+    } else {
+      console.error(
+        '[users] Không đọc được dữ liệu:',
+        e.message
+      );
+
+      // Không ghi đè dữ liệu cũ khi file bị lỗi
+      throw e;
+    }
   }
+
+  loaded = true;
 }
+
+// ==================== GHI DỮ LIỆU JSON ====================
 
 function save() {
+  const tmp = FILE + '.tmp';
+
   try {
-    fs.mkdirSync(path.dirname(FILE), { recursive: true });
-    const tmp = FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
-    fs.renameSync(tmp, FILE); // ghi file tạm rồi đổi tên → không bị hỏng file nếu server tắt giữa chừng
+    // Tạo thư mục lưu trữ nếu chưa tồn tại
+    fs.mkdirSync(path.dirname(FILE), {
+      recursive: true
+    });
+
+    // Ghi vào file tạm trước
+    fs.writeFileSync(
+      tmp,
+      JSON.stringify(db, null, 2),
+      'utf8'
+    );
+
+    // Thay thế file chính sau khi ghi thành công
+    fs.renameSync(tmp, FILE);
+
   } catch (e) {
-    console.error('[users] Không ghi được', FILE, e.message);
+
+    // Dọn file tạm nếu xảy ra lỗi
+    try {
+      fs.unlinkSync(tmp);
+    } catch (_) {
+      // File tạm có thể chưa tồn tại
+    }
+
+    console.error(
+      '[users] Không ghi được dữ liệu:',
+      e.message
+    );
+
+    // Chuyển lỗi về API để xử lý
+    throw e;
   }
 }
 
-const normEmail = e => String(e || '').trim().toLowerCase();
+// ==================== XỬ LÝ EMAIL ====================
 
-function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
-  const hash = crypto.scryptSync(String(password), salt, KEYLEN).toString('hex');
+const normEmail = e =>
+  String(e || '').trim().toLowerCase();
+
+// ==================== BẢO MẬT MẬT KHẨU ====================
+
+function hashPassword(
+  password,
+  salt = crypto.randomBytes(16).toString('hex')
+) {
+  const hash = crypto
+    .scryptSync(String(password), salt, KEYLEN)
+    .toString('hex');
+
   return { salt, hash };
 }
 
 function checkPassword(password, user) {
-  const { hash } = hashPassword(password, user.salt);
-  // so sánh thời gian cố định để tránh đoán mật khẩu qua thời gian phản hồi
-  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(user.hash, 'hex'));
+  const { hash } = hashPassword(
+    password,
+    user.salt
+  );
+
+  return crypto.timingSafeEqual(
+    Buffer.from(hash, 'hex'),
+    Buffer.from(user.hash, 'hex')
+  );
 }
 
-// Thông tin an toàn để trả về frontend (không bao giờ trả hash/salt)
-const publicUser = u => (u ? { name: u.name, email: u.email } : null);
+// Không trả hash hoặc salt về Frontend
+const publicUser = u =>
+  u
+    ? {
+        name: u.name,
+        email: u.email
+      }
+    : null;
+
+// ==================== QUẢN LÝ TÀI KHOẢN ====================
 
 function findByEmail(email) {
   load();
+
   return db.users[normEmail(email)] || null;
 }
 
 function createUser({ name, email, password }) {
   load();
+
   const key = normEmail(email);
+
+  // Không cho phép đăng ký trùng email
   if (db.users[key]) return null;
+
   const { salt, hash } = hashPassword(password);
-  db.users[key] = { name: String(name).trim(), email: key, salt, hash, createdAt: new Date().toISOString(), orderCodes: [] };
-  save();
+
+  db.users[key] = {
+    name: String(name).trim(),
+    email: key,
+    salt,
+    hash,
+    createdAt: new Date().toISOString(),
+    orderCodes: []
+  };
+
+  try {
+    save();
+  } catch (e) {
+
+    // Khôi phục RAM nếu lưu JSON thất bại
+    delete db.users[key];
+
+    throw e;
+  }
+
   return db.users[key];
 }
 
-// Trả về user nếu đúng email + mật khẩu, ngược lại null
 function verify(email, password) {
   const u = findByEmail(email);
+
   if (!u) {
-    hashPassword(password); // vẫn tốn thời gian như khi có tài khoản → không lộ email nào đã đăng ký
+    hashPassword(password);
     return null;
   }
-  return checkPassword(password, u) ? u : null;
+
+  return checkPassword(password, u)
+    ? u
+    : null;
 }
 
-// Gắn đơn hàng vào tài khoản (gọi khi khách đã đăng nhập đặt hàng)
+// ==================== QUẢN LÝ ĐƠN HÀNG ====================
+
 function addOrder(email, order) {
   const u = findByEmail(email);
-  if (!u) return;
+
+  if (!u) {
+    throw new Error(
+      'Không tìm thấy tài khoản để lưu đơn hàng.'
+    );
+  }
+
+  // Không ghi đè đơn hàng có cùng mã
+  if (db.orders[order.code]) {
+    throw new Error('Mã đơn hàng đã tồn tại.');
+  }
+
+  // Sao lưu trạng thái trước khi thay đổi
+  const oldCodes = [...u.orderCodes];
+
   db.orders[order.code] = order;
-  if (!u.orderCodes.includes(order.code)) u.orderCodes.unshift(order.code);
-  save();
+
+  if (!u.orderCodes.includes(order.code)) {
+    u.orderCodes.unshift(order.code);
+  }
+
+  try {
+    save();
+  } catch (e) {
+
+    // Khôi phục dữ liệu nếu ghi file thất bại
+    u.orderCodes = oldCodes;
+
+    delete db.orders[order.code];
+
+    throw e;
+  }
 }
 
+// Lấy danh sách đơn hàng của tài khoản
 function ordersOf(email) {
   const u = findByEmail(email);
+
   if (!u) return [];
-  return u.orderCodes.map(c => db.orders[c]).filter(Boolean);
+
+  return u.orderCodes
+    .map(code => db.orders[code])
+    .filter(Boolean);
 }
 
+// Chỉ trả đơn hàng thuộc tài khoản hiện tại
 function orderOf(email, code) {
   const u = findByEmail(email);
-  return u && u.orderCodes.includes(code) ? db.orders[code] || null : null;
+
+  return u && u.orderCodes.includes(code)
+    ? db.orders[code] || null
+    : null;
 }
 
-// Chỉ dùng trong test
-function _reset() { db = { users: {}, orders: {} }; loaded = true; }
+// ==================== HỖ TRỢ KIỂM THỬ ====================
 
-module.exports = { normEmail, publicUser, findByEmail, createUser, verify, addOrder, ordersOf, orderOf, FILE, _reset };
+function _reset() {
+  db = {
+    users: {},
+    orders: {}
+  };
+
+  loaded = true;
+}
+
+// ==================== EXPORT ====================
+
+module.exports = {
+  normEmail,
+  publicUser,
+  findByEmail,
+  createUser,
+  verify,
+  addOrder,
+  ordersOf,
+  orderOf,
+  FILE,
+  _reset
+};

@@ -26,19 +26,43 @@ function addFail(email) {
   else f.count++;
 }
 
-// Đổi mã session khi đăng nhập (chống chiếm phiên), nhưng giữ lại giỏ hàng và đơn hàng
+
+// Tạo lại Session ID khi đăng nhập hoặc đăng ký.
+// Giữ giỏ hàng nhưng không giữ đơn hàng của tài khoản khác.
 function startSession(req, user) {
   return new Promise((resolve, reject) => {
-    const keep = { cart: req.session.cart || [], orders: req.session.orders || {} };
+
+    const oldUser = req.session.user;
+
+    // Kiểm tra người dùng có chuyển sang tài khoản khác không
+    const switchedAccount =
+      oldUser && oldUser.email !== user.email;
+
+    // Giữ lại giỏ hàng hiện tại
+    const keep = {
+      cart: req.session.cart || [],
+
+      // Không cho tài khoản mới xem đơn của tài khoản cũ
+      orders: switchedAccount
+        ? {}
+        : (req.session.orders || {})
+    };
+
+    // Tạo Session ID mới để chống chiếm phiên
     req.session.regenerate(err => {
       if (err) return reject(err);
+
       req.session.cart = keep.cart;
       req.session.orders = keep.orders;
+
+      // Chỉ lưu thông tin tài khoản an toàn
       req.session.user = users.publicUser(user);
+
       resolve();
     });
   });
 }
+
 
 const str = v => (typeof v === 'string' ? v : '');
 

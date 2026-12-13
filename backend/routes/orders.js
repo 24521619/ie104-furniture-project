@@ -65,11 +65,22 @@ function createOrder(req, res, next) {
       total: cart.total
     };
 
-    // 5. Lưu đơn vào session và xoá giỏ hàng
-    req.session.orders[order.code] = order;
-    req.session.cart = [];
-    // Đã đăng nhập → lưu đơn vào tài khoản để xem lại ở trang "Đơn hàng của tôi"
-    if (req.session.user) users.addOrder(req.session.user.email, order);
+
+// 5. Lưu đơn hàng của tài khoản trước
+// Nếu ghi JSON thất bại, API trả lỗi và giữ nguyên giỏ hàng
+
+if (req.session.user) {
+  users.addOrder(
+    req.session.user.email,
+    order
+  );
+}
+
+// 6. Cập nhật Session sau khi lưu thành công
+req.session.orders[order.code] = order;
+
+// 7. Chỉ xóa giỏ hàng khi tạo đơn thành công
+req.session.cart = [];
 
     res.status(201).json({ data: order });
   } catch (err) { next(err); }

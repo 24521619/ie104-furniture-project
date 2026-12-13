@@ -265,6 +265,150 @@ function route(router, method, p) {
       });
     }
   }
+
+  // ==================== KIỂM THỬ LỖI LƯU TRỮ ====================
+
+  if (auth && users && orders) {
+
+    console.log('\nKiểm tra an toàn lưu trữ JSON');
+
+    await atest(
+      'ghi JSON thất bại khi đăng ký → 500, rollback tài khoản',
+      async () => {
+
+        const originalRename = fs.renameSync;
+        const email = 'rollback@test.com';
+
+        const oldFile = fs.readFileSync(
+          users.FILE,
+          'utf8'
+        );
+
+        try {
+
+          // Giả lập lỗi ghi file JSON
+          fs.renameSync = () => {
+            throw new Error(
+              'Giả lập lỗi lưu JSON'
+            );
+          };
+
+          const register = route(
+            auth,
+            'post',
+            '/register'
+          );
+
+          const res = await acall(register, {
+            body: {
+              name: 'Rollback Test',
+              email,
+              password: 'test123456'
+            },
+            session: fakeSession()
+          });
+
+          // API phải báo lỗi
+          assert.equal(res.statusCode, 500);
+
+          // Tài khoản không được tồn tại trong RAM
+          assert.equal(
+            users.findByEmail(email),
+            null
+          );
+
+          // File JSON cũ phải giữ nguyên
+          assert.equal(
+            fs.readFileSync(users.FILE, 'utf8'),
+            oldFile
+          );
+
+        } finally {
+
+          // Khôi phục chức năng ghi file bình thường
+          fs.renameSync = originalRename;
+        }
+      }
+    );
+
+    await atest(
+      'ghi JSON thất bại khi đặt hàng → 500, giữ giỏ và rollback đơn',
+      async () => {
+
+        const originalRename = fs.renameSync;
+
+        const email = 'phuc@test.com';
+
+        const session = {
+          cart: sampleCart(),
+          orders: {},
+          user: {
+            name: 'Phúc',
+            email
+          }
+        };
+
+        const oldCart = JSON.stringify(
+          session.cart
+        );
+
+        const oldOrders = JSON.stringify(
+          users.ordersOf(email)
+        );
+
+        const oldFile = fs.readFileSync(
+          users.FILE,
+          'utf8'
+        );
+
+        try {
+
+          // Giả lập lỗi ghi đơn hàng
+          fs.renameSync = () => {
+            throw new Error(
+              'Giả lập lỗi lưu đơn hàng'
+            );
+          };
+
+          const { createOrder } = orders.handlers;
+
+          const res = call(createOrder, {
+            body: GOOD,
+            session
+          });
+
+          // API phải báo lỗi
+          assert.equal(res.statusCode, 500);
+
+          // Giỏ hàng phải giữ nguyên
+          assert.equal(
+            JSON.stringify(session.cart),
+            oldCart
+          );
+
+          // Không tạo đơn trong Session
+          assert.deepEqual(session.orders, {});
+
+          // Không tạo đơn trong tài khoản
+          assert.equal(
+            JSON.stringify(users.ordersOf(email)),
+            oldOrders
+          );
+
+          // File JSON cũ phải giữ nguyên
+          assert.equal(
+            fs.readFileSync(users.FILE, 'utf8'),
+            oldFile
+          );
+
+        } finally {
+          fs.renameSync = originalRename;
+        }
+      }
+    );
+  }
+
+
   try { fs.unlinkSync(process.env.USERS_FILE); } catch (e) {}
   console.log(`\n${pass} đạt, ${fail} lỗi`);
   process.exit(fail ? 1 : 0);
