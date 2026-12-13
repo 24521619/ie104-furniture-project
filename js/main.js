@@ -238,7 +238,7 @@ function openAuth(mode = 'signin') {
 function cartBody(c) {
   if (!c.items.length) return `<div class="cart-empty">Giỏ hàng đang trống.<br><br><a class="btn-main" style="display:inline-grid;place-items:center;width:auto;padding:0 28px" href="products.html">Xem sản phẩm</a></div>`;
   return `<ul class="cart-list">${c.items.map(i => `
-      <li><img src="${esc(i.img)}" alt="">
+      <li><img src="${esc(lineImg(i))}" alt="">
         <div><a href="product.html#${encodeURIComponent(i.productId)}">${esc(i.name)}</a><small>${esc(i.color || '')}${i.color ? ' · ' : ''}${money(i.price)}</small>
           <div class="cart-q"><button type="button" data-q="${esc(i.lineId)}" data-n="${i.qty - 1}" aria-label="Giảm số lượng ${esc(i.name)}">−</button><span>${i.qty}</span><button type="button" data-q="${esc(i.lineId)}" data-n="${i.qty + 1}" aria-label="Tăng số lượng ${esc(i.name)}"${i.qty >= 99 ? ' disabled' : ''}>+</button></div></div>
         <button type="button" class="cart-rm" data-rm="${esc(i.lineId)}">Xoá</button></li>`).join('')}</ul>

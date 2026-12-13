@@ -24,7 +24,7 @@ async function load() {
       </div>
       <div class="sum" style="position:static">
         <h2>Sản phẩm đã đặt</h2>
-        <ul>${(o.items || []).map(i => `<li><img src="${esc(i.img)}" alt=""><div><b>${esc(i.name)}</b><small>${esc(i.color || '')}${i.color ? ' · ' : ''}SL: ${i.qty}</small></div><span>${money(i.lineTotal)}</span></li>`).join('')}</ul>
+        <ul>${(o.items || []).map(i => `<li><img src="${esc(lineImg(i))}" alt=""><div><b>${esc(i.name)}</b><small>${esc(i.color || '')}${i.color ? ' · ' : ''}SL: ${i.qty}</small></div><span>${money(i.lineTotal)}</span></li>`).join('')}</ul>
         <div class="ln"><span>Tạm tính</span><span>${money(o.subtotal)}</span></div>
         <div class="ln"><span>Phí vận chuyển</span><span class="${o.shippingFee ? '' : 'free'}">${o.shippingFee ? money(o.shippingFee) : 'Miễn phí'}</span></div>
         <div class="tot" style="margin-bottom:0"><span>Tổng cộng</span><span>${money(o.total)}</span></div>

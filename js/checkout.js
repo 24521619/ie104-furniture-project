@@ -20,7 +20,7 @@ function paint(c) {
   const empty = !c.items.length;
   $('co-empty').hidden = !empty; form.hidden = empty;
   if (empty) return;
-  $('sum-list').innerHTML = c.items.map(i => `<li><img src="${esc(i.img)}" alt=""><div><b>${esc(i.name)}</b><small>${esc(i.color || '')}${i.color ? ' · ' : ''}SL: ${i.qty}</small></div><span>${money(i.lineTotal)}</span></li>`).join('');
+  $('sum-list').innerHTML = c.items.map(i => `<li><img src="${esc(lineImg(i))}" alt=""><div><b>${esc(i.name)}</b><small>${esc(i.color || '')}${i.color ? ' · ' : ''}SL: ${i.qty}</small></div><span>${money(i.lineTotal)}</span></li>`).join('');
   $('sum-sub').textContent = money(c.subtotal);
   $('sum-ship').textContent = c.shippingFee ? money(c.shippingFee) : 'Miễn phí';
   $('sum-ship').className = c.shippingFee ? '' : 'free';

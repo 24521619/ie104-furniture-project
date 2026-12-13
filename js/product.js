@@ -32,11 +32,11 @@ function render() {
   $('bc-cat').textContent = CATEGORIES[p.cat] || 'Sản phẩm'; $('bc-cat').href = 'products.html#' + (p.cat || '');
   $('bc-name').textContent = p.name;
 
-  $('chair').src = p.img; $('chair').alt = p.alt || p.name;
   $('pill').textContent = p.pill || ''; $('pill').hidden = !p.pill;
   $('th').innerHTML = VIEWS.map(([label, z, pos], i) =>
     `<button type="button" class="${i ? '' : 'on'}" aria-label="${label}" aria-pressed="${!i}" data-i="${i}">
-      <img src="${esc(p.img)}" alt="" loading="lazy" decoding="async" style="--zoom:${z};object-position:${pos}"></button>`).join('');
+      <img alt="" decoding="async" style="--zoom:${z};object-position:${pos}"></button>`).join('');
+  setImage(color);
   showView(0);
 
   $('ey').textContent = (p.collection || '').toLocaleUpperCase('vi');
@@ -77,13 +77,22 @@ async function loadRelated(cur) {
   } catch (e) { $('rel').innerHTML = ''; }
 }
 
+// Đổi ảnh lớn + 3 ảnh thu nhỏ theo màu đang chọn
+function setImage(c) {
+  const src = colorImg(p, c);
+  $('chair').src = src;
+  $('th').querySelectorAll('img').forEach(im => { im.src = src; });
+  // tải trước ảnh các màu khác để bấm đổi màu không bị trắng
+  (p.colors || []).forEach(x => { if (x[2] && x[2] !== src) new Image().src = x[2]; });
+}
+
 function sync() { $('q').textContent = q; $('bt').textContent = money(p.price * q); $('mn').disabled = q <= 1; $('pl').disabled = q >= 9; }
 
 function showView(i) {
   const [label, z, pos] = VIEWS[i];
   [...$('th').children].forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-pressed', j === i); });
   $('chair').style.setProperty('--zoom', z); $('chair').style.objectPosition = pos;
-  $('chair').alt = `${label}: ${p.name}`;
+  $('chair').alt = `${label}: ${p.name}${color ? ' – màu ' + color : ''}`;
   $('cnt').textContent = `0${i + 1} / 0${VIEWS.length}`;
 }
 
@@ -104,6 +113,7 @@ $('sw').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   [...$('sw').children].forEach(x => { x.setAttribute('aria-pressed', x === b); x.textContent = x === b ? '✓' : ''; });
   color = b.dataset.n; $('cn').textContent = color;
+  setImage(color);
 };
 $('th').onclick = e => { const b = e.target.closest('button'); if (b) showView(+b.dataset.i); };
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) selectTab(+b.dataset.t); };

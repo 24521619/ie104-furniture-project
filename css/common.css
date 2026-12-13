@@ -123,3 +123,12 @@ body.mdl-open{overflow:hidden}
 @media(max-width:560px){.mdl-box{padding:26px 20px}.cart-act{flex-direction:column-reverse}}
 
 :focus-visible{outline:2px solid var(--c-or);outline-offset:2px}
+
+/* ---------- Sửa lỗi hiển thị (rà soát FE) ---------- */
+/* Thuộc tính hidden luôn thắng các class đặt display (vd. form .co ở trang thanh toán) */
+[hidden]{display:none!important}
+/* Biểu tượng mạng xã hội trên thanh trên cùng: vùng bấm đủ lớn cho cảm ứng */
+.site-soc a{display:inline-grid;place-items:center;min-width:32px;min-height:32px;margin-left:8px}
+@media(max-width:560px){.site-soc a{margin-left:2px}}
+/* Giỏ hàng trên điện thoại: nút "Thanh toán" bị flex:1 ép dẹt khi xếp dọc */
+@media(max-width:560px){.cart-act .btn-main,.cart-act .btn-line{flex:none;width:100%;height:48px}}

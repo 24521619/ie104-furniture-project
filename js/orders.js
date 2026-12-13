@@ -23,7 +23,7 @@ async function load() {
       const count = items.reduce((s, i) => s + i.qty, 0);
       const when = o.createdAt ? new Date(o.createdAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '';
       return `<a class="ol-row" href="order-success.html#${encodeURIComponent(o.code)}">
-        <div class="ol-imgs">${items.slice(0, 3).map(i => `<img src="${esc(i.img)}" alt="">`).join('')}</div>
+        <div class="ol-imgs">${items.slice(0, 3).map(i => `<img src="${esc(lineImg(i))}" alt="">`).join('')}</div>
         <div class="ol-main"><b>${esc(o.code)}</b><small>${esc(when)} · ${count} sản phẩm · ${esc(PAY_SHORT[o.payment] || o.payment || '')}</small>
           <small>${esc(items.map(i => i.name).slice(0, 2).join(', '))}${items.length > 2 ? '…' : ''}</small></div>
         <div class="ol-side"><span class="ol-st">${esc(STATUS[o.status] || o.status || '')}</span><b>${money(o.total)}</b></div>

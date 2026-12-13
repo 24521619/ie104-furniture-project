@@ -109,3 +109,14 @@ h1{font-size:42px;line-height:1.45;font-weight:600;margin:0}
 #pd.is-loading .prod,#pd.is-loading .tabs,#pd.is-loading .pn{opacity:.35;pointer-events:none;transition:opacity .2s}
 .pill[hidden],#color-row[hidden],#finish-row[hidden]{display:none}
 .add:disabled{opacity:.7;cursor:progress}
+
+/* ---------- Sửa lỗi hiển thị (rà soát FE) ---------- */
+/* Ảnh thu nhỏ làm trang chi tiết tràn ngang trên điện thoại */
+.prod>*{min-width:0}
+.th button{min-width:0;cursor:pointer}
+/* Nút tăng / giảm số lượng: vùng bấm lớn hơn */
+.qty{padding:0 8px}
+.qty button{width:36px;height:36px;cursor:pointer}
+/* Giá + giá cũ + nhãn tiết kiệm xuống dòng thay vì tràn ngang */
+.price{flex-wrap:wrap;gap:8px 16px}
+.save{white-space:nowrap}
