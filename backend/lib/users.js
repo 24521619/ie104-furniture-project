@@ -86,11 +86,14 @@ function save() {
     fs.writeFileSync(
       tmp,
       JSON.stringify(db, null, 2),
-      'utf8'
+      { encoding: 'utf8', mode: 0o600 } // chỉ tài khoản chạy server đọc/ghi được
     );
 
     // Thay thế file chính sau khi ghi thành công
     fs.renameSync(tmp, FILE);
+
+    // Đảm bảo quyền 600 kể cả với file cũ đã tạo trước đây (Windows bỏ qua bước này)
+    try { fs.chmodSync(FILE, 0o600); } catch (_) {}
 
   } catch (e) {
 
@@ -261,6 +264,30 @@ function orderOf(email, code) {
     : null;
 }
 
+// Cập nhật một đơn của tài khoản (vd. huỷ đơn).
+// Trả về đơn sau khi cập nhật, hoặc null nếu đơn không thuộc tài khoản này.
+function updateOrder(email, code, changes) {
+  const u = findByEmail(email);
+
+  if (!u || !u.orderCodes.includes(code) || !db.orders[code]) {
+    return null;
+  }
+
+  // Sao lưu đơn cũ để khôi phục nếu ghi file thất bại
+  const oldOrder = db.orders[code];
+
+  db.orders[code] = { ...oldOrder, ...changes };
+
+  try {
+    save();
+  } catch (e) {
+    db.orders[code] = oldOrder;
+    throw e;
+  }
+
+  return db.orders[code];
+}
+
 // ==================== HỖ TRỢ KIỂM THỬ ====================
 
 function _reset() {
@@ -283,6 +310,7 @@ module.exports = {
   addOrder,
   ordersOf,
   orderOf,
+  updateOrder,
   FILE,
   _reset
 };

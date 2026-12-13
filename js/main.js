@@ -221,7 +221,7 @@ function openAuth(mode = 'signin') {
       <p class="form-err" id="auth-err" hidden></p>
       ${up ? field('a-name', 'Họ và tên', 'text', 'autocomplete="name" placeholder="Nguyễn Văn A"') : ''}
       ${field('a-email', 'Email', 'email', 'autocomplete="email" placeholder="ban@example.com"')}
-      ${field('a-pass', 'Mật khẩu', 'password', `autocomplete="${up ? 'new-password' : 'current-password'}" placeholder="${up ? 'Ít nhất 6 ký tự' : 'Mật khẩu của bạn'}"`)}
+      ${field('a-pass', 'Mật khẩu', 'password', `autocomplete="${up ? 'new-password' : 'current-password'}" placeholder="${up ? 'Ít nhất 8 ký tự, có chữ và số' : 'Mật khẩu của bạn'}"`)}
       ${up ? field('a-pass2', 'Nhập lại mật khẩu', 'password', 'autocomplete="new-password" placeholder="Nhập lại mật khẩu"') : ''}
       ${up
         ? `<div class="auth-row"><label><input type="checkbox" id="a-terms"> Tôi đồng ý với điều khoản sử dụng</label></div><span class="msg" id="a-terms-msg" style="margin:-12px 0 12px"></span>`
@@ -241,7 +241,7 @@ function openAuth(mode = 'signin') {
     const f = {};
     if (up && v('a-name').length < 2) f.name = 'Vui lòng nhập họ tên.';
     if (!v('a-email')) f.email = 'Vui lòng nhập email.'; else if (!EMAIL_RE.test(v('a-email'))) f.email = 'Email không đúng định dạng.';
-    if (!v('a-pass')) f.password = 'Vui lòng nhập mật khẩu.'; else if (up && v('a-pass').length < 6) f.password = 'Mật khẩu cần ít nhất 6 ký tự.';
+    if (!v('a-pass')) f.password = 'Vui lòng nhập mật khẩu.'; else if (up) { const pe = passwordHint(v('a-pass'), v('a-email')); if (pe) f.password = pe; }
     if (up && v('a-pass2') !== v('a-pass')) f['a-pass2'] = 'Mật khẩu nhập lại không khớp.';
     if (up && !box.querySelector('#a-terms').checked) f['a-terms'] = 'Vui lòng đồng ý với điều khoản để tiếp tục.';
     if (!showFieldErrors(box, f, MAP)) return;

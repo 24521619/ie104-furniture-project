@@ -164,6 +164,62 @@ if (orders) {
     const b = call(createOrder, { body: GOOD, session }).body.data.code;
     assert.notEqual(a, b); assert.equal(Object.keys(session.orders).length, 2);
   });
+
+  // ---------------- Huỷ đơn ----------------
+  const { cancelOrder } = orders.handlers;
+  test('huỷ đơn đang chờ xác nhận → 200, status cancelled, có cancelledAt', () => {
+    const session = { cart: sampleCart() };
+    const code = call(createOrder, { body: GOOD, session }).body.data.code;
+    const res = call(cancelOrder, { params: { code: code.toLowerCase() }, session });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.data.status, 'cancelled');
+    assert.ok(res.body.data.cancelledAt);
+    assert.equal(session.orders[code].status, 'cancelled');
+    assert.equal(call(getOrder, { params: { code }, session }).body.data.status, 'cancelled');
+  });
+  test('huỷ lần 2 → 409', () => {
+    const session = { cart: sampleCart() };
+    const code = call(createOrder, { body: GOOD, session }).body.data.code;
+    call(cancelOrder, { params: { code }, session });
+    const res = call(cancelOrder, { params: { code }, session });
+    assert.equal(res.statusCode, 409); assert.match(res.body.error.message, /đã được huỷ/);
+  });
+  test('đơn đã xác nhận / đang giao → 409, không đổi trạng thái', () => {
+    const session = { cart: sampleCart() };
+    const code = call(createOrder, { body: GOOD, session }).body.data.code;
+    for (const st of ['confirmed', 'shipping', 'done']) {
+      session.orders[code].status = st;
+      assert.equal(call(cancelOrder, { params: { code }, session }).statusCode, 409, st);
+      assert.equal(session.orders[code].status, st);
+    }
+  });
+  test('huỷ đơn của session khác / mã sai → 404', () => {
+    const s1 = { cart: sampleCart() };
+    const code = call(createOrder, { body: GOOD, session: s1 }).body.data.code;
+    assert.equal(call(cancelOrder, { params: { code }, session: { orders: {} } }).statusCode, 404);
+    assert.equal(call(cancelOrder, { params: { code: 'AKIO-SAI' }, session: s1 }).statusCode, 404);
+    assert.equal(s1.orders[code].status, 'pending');
+  });
+}
+
+console.log('\nlib/security.js');
+{
+  const { securityHeaders, rateLimit } = require('../lib/security');
+  test('header bảo mật: CSP, chống iframe, nosniff', () => {
+    const h = {}; let called = false;
+    securityHeaders({}, { setHeader: (k, v) => { h[k] = v; } }, () => { called = true; });
+    assert.ok(called);
+    assert.match(h['Content-Security-Policy'], /frame-ancestors 'none'/);
+    assert.match(h['Content-Security-Policy'], /script-src 'self'/);
+    assert.equal(h['X-Frame-Options'], 'DENY');
+    assert.equal(h['X-Content-Type-Options'], 'nosniff');
+  });
+  test('giới hạn theo IP: quá số lần → 429, IP khác không bị ảnh hưởng', () => {
+    const lim = rateLimit({ windowMs: 60000, max: 3, message: 'Chậm lại' });
+    const hit = ip => { const res = fakeRes(); res.setHeader = () => {}; let passed = false; lim({ ip }, res, () => { passed = true; }); return passed ? 200 : res.statusCode; };
+    assert.deepEqual([hit('a'), hit('a'), hit('a'), hit('a')], [200, 200, 200, 429]);
+    assert.equal(hit('b'), 200);
+  });
 }
 
 // ---------------- Tài khoản (bất đồng bộ) ----------------
@@ -217,19 +273,19 @@ function route(router, method, p) {
     });
     await atest('đăng ký đúng → 201, đăng nhập luôn, giữ giỏ hàng, không trả mật khẩu', async () => {
       const session = fakeSession({ cart: [{ lineId: 'x', productId: 'side-table', qty: 1 }], orders: {} });
-      const res = await acall(register, { body: { name: 'Phúc', email: 'phuc@test.com', password: 'abc12345' }, session });
+      const res = await acall(register, { body: { name: 'Phúc', email: 'phuc@test.com', password: 'Akio2026xyz' }, session });
       assert.equal(res.statusCode, 201); assert.deepEqual(res.body.data, { name: 'Phúc', email: 'phuc@test.com' });
       assert.deepEqual(session.user, { name: 'Phúc', email: 'phuc@test.com' });
       assert.equal(session.cart.length, 1); assert.match(session.id, /-new$/);
     });
     await atest('email đã có (khác hoa thường) → 409', async () => {
-      const res = await acall(register, { body: { name: 'Phúc 2', email: 'PHUC@test.com', password: 'abc12345' }, session: fakeSession() });
+      const res = await acall(register, { body: { name: 'Phúc 2', email: 'PHUC@test.com', password: 'Akio2026xyz' }, session: fakeSession() });
       assert.equal(res.statusCode, 409); assert.ok(res.body.error.fields.email);
     });
     await atest('đăng nhập sai mật khẩu → 401, đúng → 200', async () => {
       assert.equal((await acall(login, { body: { email: 'phuc@test.com', password: 'sai' }, session: fakeSession() })).statusCode, 401);
       const session = fakeSession();
-      const res = await acall(login, { body: { email: ' Phuc@Test.com ', password: 'abc12345' }, session });
+      const res = await acall(login, { body: { email: ' Phuc@Test.com ', password: 'Akio2026xyz' }, session });
       assert.equal(res.statusCode, 200); assert.equal(session.user.email, 'phuc@test.com');
     });
     await atest('thiếu email/mật khẩu → 422, body sai kiểu → 400', async () => {
@@ -238,18 +294,36 @@ function route(router, method, p) {
       assert.equal((await acall(login, { body: { email: 1, password: {} }, session: fakeSession() })).statusCode, 422);
     });
     await atest('sai 5 lần → khoá tạm (429), kể cả khi nhập đúng', async () => {
-      users.createUser({ name: 'Lock', email: 'lock@test.com', password: 'abc12345' });
+      users.createUser({ name: 'Lock', email: 'lock@test.com', password: 'Akio2026xyz' });
       for (let i = 0; i < 5; i++) await acall(login, { body: { email: 'lock@test.com', password: 'sai' + i }, session: fakeSession() });
-      const res = await acall(login, { body: { email: 'lock@test.com', password: 'abc12345' }, session: fakeSession() });
+      const res = await acall(login, { body: { email: 'lock@test.com', password: 'Akio2026xyz' }, session: fakeSession() });
       assert.equal(res.statusCode, 429);
       auth._resetFails();
-      assert.equal((await acall(login, { body: { email: 'lock@test.com', password: 'abc12345' }, session: fakeSession() })).statusCode, 200);
+      assert.equal((await acall(login, { body: { email: 'lock@test.com', password: 'Akio2026xyz' }, session: fakeSession() })).statusCode, 200);
+    });
+    await atest('bị khoá từ máy kẻ xấu → chủ tài khoản ở máy khác vẫn đăng nhập được', async () => {
+      auth._resetFails();
+      for (let i = 0; i < 5; i++) await acall(login, { ip: '6.6.6.6', body: { email: 'lock@test.com', password: 'sai' + i }, session: fakeSession() });
+      assert.equal((await acall(login, { ip: '6.6.6.6', body: { email: 'lock@test.com', password: 'Akio2026xyz' }, session: fakeSession() })).statusCode, 429);
+      assert.equal((await acall(login, { ip: '1.2.3.4', body: { email: 'lock@test.com', password: 'Akio2026xyz' }, session: fakeSession() })).statusCode, 200);
+      auth._resetFails();
+    });
+    await atest('mật khẩu yếu bị từ chối (ngắn, toàn số, phổ biến, trùng email)', async () => {
+      const bad = ['123456', 'abcdefgh', '12345678', 'Password123', 'matkhau123', 'yeu.ot1'];
+      for (const password of bad) {
+        const res = await acall(register, { body: { name: 'Yếu', email: 'yeu@test.com', password }, session: fakeSession() });
+        assert.equal(res.statusCode, 422, password); assert.ok(res.body.error.fields.password, password);
+      }
+      const same = await acall(register, { body: { name: 'Yếu', email: 'trung123@test.com', password: 'trung123' }, session: fakeSession() });
+      assert.equal(same.statusCode, 422);
+      assert.equal(users.findByEmail('yeu@test.com'), null);
     });
     await atest('/me trả người đang đăng nhập; đăng xuất xoá user + đơn trong phiên, giữ giỏ', async () => {
       const session = fakeSession({ user: { name: 'Phúc', email: 'phuc@test.com' }, cart: [1], orders: { A: {} } });
       assert.equal((await acall(me, { session })).body.data.email, 'phuc@test.com');
       await acall(logout, { session });
       assert.equal(session.user, null); assert.deepEqual(session.orders, {}); assert.equal(session.cart.length, 1);
+      assert.match(session.id, /-new$/); // đăng xuất đổi session ID
       assert.equal((await acall(me, { session })).body.data, null);
     });
     if (orders) {
@@ -263,12 +337,32 @@ function route(router, method, p) {
         assert.equal(call(getOrder, { params: { code }, session: { orders: {}, user: { email: 'lock@test.com' } } }).statusCode, 404);
         assert.equal(call(listOrders, { session: { orders: {}, user: null } }).body.data.length, 0);
       });
+      await atest('huỷ đơn của tài khoản → lưu vào file, phiên khác thấy đã huỷ, người khác không huỷ được', async () => {
+        const { cancelOrder } = orders.handlers;
+        const s1 = { cart: sampleCart(), orders: {}, user: { name: 'Phúc', email: 'phuc@test.com' } };
+        const code = call(createOrder, { body: GOOD, session: s1 }).body.data.code;
+        // Người khác (tài khoản lock@test.com) không huỷ được
+        assert.equal(call(cancelOrder, { params: { code }, session: { orders: {}, user: { email: 'lock@test.com' } } }).statusCode, 404);
+        // Chủ đơn huỷ từ một phiên khác (máy khác)
+        const s2 = { cart: [], orders: {}, user: { name: 'Phúc', email: 'phuc@test.com' } };
+        assert.equal(call(cancelOrder, { params: { code }, session: s2 }).statusCode, 200);
+        assert.equal(users.orderOf('phuc@test.com', code).status, 'cancelled');
+        const saved = JSON.parse(fs.readFileSync(process.env.USERS_FILE, 'utf8'));
+        assert.equal(saved.orders[code].status, 'cancelled');
+        // Phiên cũ s1 cũng không huỷ lại được (tài khoản là bản chính)
+        assert.equal(call(cancelOrder, { params: { code }, session: s1 }).statusCode, 409);
+      });
     }
   }
 
   // ==================== KIỂM THỬ LỖI LƯU TRỮ ====================
 
   if (auth && users && orders) {
+
+    await atest('file users.json chỉ chủ sở hữu đọc/ghi được (600)', async () => {
+      if (process.platform === 'win32') return; // Windows không dùng quyền kiểu Unix
+      assert.equal(fs.statSync(users.FILE).mode & 0o777, 0o600);
+    });
 
     console.log('\nKiểm tra an toàn lưu trữ JSON');
 
@@ -401,6 +495,28 @@ function route(router, method, p) {
             oldFile
           );
 
+        } finally {
+          fs.renameSync = originalRename;
+        }
+      }
+    );
+
+    await atest(
+      'ghi JSON thất bại khi huỷ đơn → 500, đơn vẫn chờ xác nhận',
+      async () => {
+        const originalRename = fs.renameSync;
+        const email = 'phuc@test.com';
+        const session = { cart: sampleCart(), orders: {}, user: { name: 'Phúc', email } };
+        const { createOrder, cancelOrder } = orders.handlers;
+        const code = call(createOrder, { body: GOOD, session }).body.data.code;
+        const oldFile = fs.readFileSync(users.FILE, 'utf8');
+        try {
+          fs.renameSync = () => { throw new Error('Giả lập lỗi lưu khi huỷ đơn'); };
+          const res = call(cancelOrder, { params: { code }, session });
+          assert.equal(res.statusCode, 500);
+          assert.equal(users.orderOf(email, code).status, 'pending');
+          assert.equal(session.orders[code].status, 'pending');
+          assert.equal(fs.readFileSync(users.FILE, 'utf8'), oldFile);
         } finally {
           fs.renameSync = originalRename;
         }

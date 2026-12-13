@@ -9,6 +9,7 @@ const orderRoutes = require("./routes/orders");
 const authRoutes = require("./routes/auth");
 
 const { errorHandler, notFoundApi } = require("./lib/errors");
+const { securityHeaders, rateLimit } = require("./lib/security");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -33,6 +34,24 @@ if (isProduction) {
 const { products, categories } = require("../data/products.json");
 
 // ==================== MIDDLEWARE ====================
+
+// Header bảo mật cho mọi trang và API (CSP, chống clickjacking, nosniff…)
+app.use(securityHeaders);
+
+// Giới hạn số lần gọi theo IP để chống dò mật khẩu và tạo tài khoản rác.
+// Có thể chỉnh bằng biến môi trường khi cần (vd. lúc chạy kiểm thử).
+const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: Number(process.env.LOGIN_LIMIT) || 20,
+    message: "Bạn thử đăng nhập quá nhiều lần. Vui lòng thử lại sau 15 phút."
+});
+const registerLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: Number(process.env.REGISTER_LIMIT) || 10,
+    message: "Bạn đã tạo quá nhiều tài khoản. Vui lòng thử lại sau 1 giờ."
+});
+app.use("/api/auth/login", loginLimiter);
+app.use("/api/auth/register", registerLimiter);
 
 // Cho phép Server xử lý JSON
 // Giới hạn kích thước dữ liệu gửi lên là 20KB
