@@ -203,7 +203,7 @@
       "cat": "table",
       "price": 10290000,
       "old": 11690000,
-      "img": "images/dining-table-go-soi.jpg",
+      "img": "images/dining-table-go-ho-dao.jpg",
       "alt": "Bàn ăn cùng các ghế bọc nệm",
       "collection": "Phòng ăn",
       "tagline": "Quây quần, sẻ chia và nán lại lâu hơn.",
@@ -213,14 +213,14 @@
       "desc": "Bàn ăn gỗ nguyên khối kèm 6 ghế bọc nệm — đủ chắc chắn cho bữa cơm hằng ngày và đủ sang trọng để đãi khách.",
       "colors": [
         [
-          "Gỗ sồi",
-          "#b98b5a",
-          "images/dining-table-go-soi.jpg"
-        ],
-        [
           "Gỗ hồ đào",
           "#6b4a32",
           "images/dining-table-go-ho-dao.jpg"
+        ],
+        [
+          "Gỗ sồi",
+          "#b98b5a",
+          "images/dining-table-go-soi.jpg"
         ]
       ],
       "finish": "Sơn mờ",
@@ -270,7 +270,7 @@
       "cat": "table",
       "price": 4590000,
       "old": 5090000,
-      "img": "images/office-desk-trang.jpg",
+      "img": "images/office-desk-go-soi-sang.jpg",
       "alt": "Bàn làm việc đặt cạnh cửa sổ",
       "collection": "Góc làm việc",
       "tagline": "Tập trung bên khung cửa sổ.",
@@ -280,14 +280,14 @@
       "desc": "Bàn làm việc tối giản với mặt bàn rộng cho laptop, màn hình và sổ ghi chép, mép sau tiện đi dây điện.",
       "colors": [
         [
-          "Trắng",
-          "#f2f2f0",
-          "images/office-desk-trang.jpg"
-        ],
-        [
           "Gỗ sồi sáng",
           "#d2b48c",
           "images/office-desk-go-soi-sang.jpg"
+        ],
+        [
+          "Trắng",
+          "#f2f2f0",
+          "images/office-desk-trang.jpg"
         ]
       ],
       "finish": "Chân thép",

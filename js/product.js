@@ -14,6 +14,7 @@ async function load() {
     p = prod; render();
     $('pd').className = '';
     loadRelated(p);
+    Recent.add(p.id); renderRecent(p.id);
   } catch (e) {
     if (my !== reqId) return;
     $('pd').className = 'is-error';
@@ -63,6 +64,7 @@ function render() {
   $('rev-score').textContent = p.rating ? `★★★★★  ${num(p.rating)}` : 'Chưa có đánh giá';
 
   selectTab(0);
+  $('wish').dataset.wish = p.id; Wish.render();
   sync();
 }
 
@@ -84,6 +86,25 @@ function setImage(c) {
   $('th').querySelectorAll('img').forEach(im => { im.src = src; });
   // tải trước ảnh các màu khác để bấm đổi màu không bị trắng
   (p.colors || []).forEach(x => { if (x[2] && x[2] !== src) new Image().src = x[2]; });
+}
+
+// Sản phẩm đã xem gần đây (trừ sản phẩm đang xem), lấy từ js/data.js
+function renderRecent(curId) {
+  const list = Recent.ids().filter(id => id !== curId).slice(0, 4).map(findProduct);
+  $('recent-sec').hidden = !list.length;
+  $('recent').innerHTML = list.map(r => `<a href="product.html#${encodeURIComponent(r.id)}"><div class="ph"><img src="${esc(r.img)}" alt="${esc(r.alt || r.name)}" loading="lazy" decoding="async"></div><small>${esc(CATEGORIES[r.cat] || '')}</small><div class="rn"><b>${esc(r.name)}</b><span>${money(r.price)}</span></div></a>`).join('');
+}
+
+// Sao chép đường dẫn sản phẩm để gửi cho bạn bè
+async function copyLink() {
+  const url = location.href;
+  try { await navigator.clipboard.writeText(url); toast('Đã sao chép liên kết sản phẩm'); }
+  catch (e) {
+    const t = document.createElement('textarea'); t.value = url; t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (er) {}
+    t.remove(); toast(ok ? 'Đã sao chép liên kết sản phẩm' : 'Không sao chép được, hãy copy địa chỉ trên thanh trình duyệt');
+  }
 }
 
 function sync() { $('q').textContent = q; $('bt').textContent = money(p.price * q); $('mn').disabled = q <= 1; $('pl').disabled = q >= 9; }
@@ -115,6 +136,7 @@ $('sw').onclick = e => {
   color = b.dataset.n; $('cn').textContent = color;
   setImage(color);
 };
+$('share').onclick = copyLink;
 $('th').onclick = e => { const b = e.target.closest('button'); if (b) showView(+b.dataset.i); };
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) selectTab(+b.dataset.t); };
 $('pd-msg').addEventListener('click', e => { if (e.target.closest('[data-retry]')) load(); });

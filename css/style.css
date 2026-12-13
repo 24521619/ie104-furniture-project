@@ -120,3 +120,14 @@ h1{font-size:42px;line-height:1.45;font-weight:600;margin:0}
 /* Giá + giá cũ + nhãn tiết kiệm xuống dòng thay vì tràn ngang */
 .price{flex-wrap:wrap;gap:8px 16px}
 .save{white-space:nowrap}
+
+/* Yêu thích + sao chép liên kết ở trang chi tiết */
+.pd-acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.pd-act{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 16px;border:1px solid var(--ln);border-radius:20px;background:#fff;font-size:14px;color:var(--tx);cursor:pointer}
+.pd-act:hover{border-color:var(--or);color:var(--or)}
+.pd-act i{font-style:normal;color:#b9b9b9}
+#wish.on{border-color:#e0475b;color:#e0475b}#wish.on i{color:#e0475b}
+/* Đã xem gần đây: 4 cột */
+.rg4{grid-template-columns:repeat(4,1fr);gap:24px}
+@media(max-width:960px){.rg4{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.rg4{grid-template-columns:1fr 1fr;gap:16px}}

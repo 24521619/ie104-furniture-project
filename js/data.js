@@ -55,11 +55,11 @@ const PRODUCTS = [
   },
   {
     id: 'dining-table', name: 'Bộ bàn ăn 6 ghế', cat: 'table', price: 10290000, old: 11690000,
-    img: 'images/dining-table-go-soi.jpg', alt: 'Bàn ăn cùng các ghế bọc nệm',
+    img: 'images/dining-table-go-ho-dao.jpg', alt: 'Bàn ăn cùng các ghế bọc nệm',
     collection: 'Phòng ăn', tagline: 'Quây quần, sẻ chia và nán lại lâu hơn.',
     pill: 'Đủ chỗ cho 6 người', rating: 4.8, reviews: 37,
     desc: 'Bàn ăn gỗ nguyên khối kèm 6 ghế bọc nệm — đủ chắc chắn cho bữa cơm hằng ngày và đủ sang trọng để đãi khách.',
-    colors: [['Gỗ sồi', '#b98b5a', 'images/dining-table-go-soi.jpg'], ['Gỗ hồ đào', '#6b4a32', 'images/dining-table-go-ho-dao.jpg']],
+    colors: [['Gỗ hồ đào', '#6b4a32', 'images/dining-table-go-ho-dao.jpg'], ['Gỗ sồi', '#b98b5a', 'images/dining-table-go-soi.jpg']],
     finish: 'Sơn mờ',
     specs: { 'Chất liệu': 'Mặt gỗ sồi nguyên khối', 'Số chỗ ngồi': '6 người', 'Kích thước': 'D 180 × R 90 × C 75 cm', 'Bao gồm': 'Bàn + 6 ghế' }
   },
@@ -75,11 +75,11 @@ const PRODUCTS = [
   },
   {
     id: 'office-desk', name: 'Bàn làm việc Studio', cat: 'table', price: 4590000, old: 5090000,
-    img: 'images/office-desk-trang.jpg', alt: 'Bàn làm việc đặt cạnh cửa sổ',
+    img: 'images/office-desk-go-soi-sang.jpg', alt: 'Bàn làm việc đặt cạnh cửa sổ',
     collection: 'Góc làm việc', tagline: 'Tập trung bên khung cửa sổ.',
     pill: 'Làm việc tại nhà', rating: 4.6, reviews: 29,
     desc: 'Bàn làm việc tối giản với mặt bàn rộng cho laptop, màn hình và sổ ghi chép, mép sau tiện đi dây điện.',
-    colors: [['Trắng', '#f2f2f0', 'images/office-desk-trang.jpg'], ['Gỗ sồi sáng', '#d2b48c', 'images/office-desk-go-soi-sang.jpg']],
+    colors: [['Gỗ sồi sáng', '#d2b48c', 'images/office-desk-go-soi-sang.jpg'], ['Trắng', '#f2f2f0', 'images/office-desk-trang.jpg']],
     finish: 'Chân thép',
     specs: { 'Mặt bàn': 'Ván phủ laminate', 'Chân bàn': 'Thép', 'Kích thước': 'R 120 × S 60 × C 75 cm', 'Tải trọng tối đa': '40 kg' }
   },
@@ -111,6 +111,7 @@ function cardHTML(p) {
       <div class="im"><img src="${p.img}" alt="${esc(p.alt)}" loading="lazy" decoding="async"></div>
       <h4>${esc(p.name)}</h4>
     </a>
+    <button class="wb${typeof Wish !== 'undefined' && Wish.has(p.id) ? ' on' : ''}" type="button" data-wish="${p.id}" aria-pressed="${typeof Wish !== 'undefined' && Wish.has(p.id)}" aria-label="Yêu thích ${esc(p.name)}">♥</button>
     <div class="pr"><span>${p.old ? `<s>${money(p.old)}</s>` : ''}<b>${money(p.price)}</b></span>
       <button class="cb" type="button" data-add="${p.id}" aria-label="Thêm ${esc(p.name)} vào giỏ hàng">🛒</button></div>
   </article>`;

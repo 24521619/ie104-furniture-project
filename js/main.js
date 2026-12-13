@@ -46,6 +46,40 @@ const User = {
   async load() { try { this.set(await API.me()); } catch (e) { this.set(null); } }
 };
 
+/* ---------- Danh sách yêu thích (lưu trong trình duyệt, không cần đăng nhập) ---------- */
+const Wish = {
+  KEY: 'akio-wish',
+  ids() { const v = Store.get(this.KEY, []); return Array.isArray(v) ? v.filter(id => findProduct(id)) : []; },
+  has(id) { return this.ids().includes(id); },
+  toggle(id) {
+    const list = this.ids(), on = !list.includes(id);
+    Store.set(this.KEY, on ? [id, ...list] : list.filter(x => x !== id));
+    this.render();
+    const p = findProduct(id);
+    toast(on ? `Đã thêm ${p ? p.name : 'sản phẩm'} vào yêu thích` : `Đã bỏ ${p ? p.name : 'sản phẩm'} khỏi yêu thích`);
+    return on;
+  },
+  render() {
+    const list = this.ids(), n = list.length;
+    document.querySelectorAll('[data-wish-count]').forEach(b => { b.textContent = n; b.dataset.n = n; });
+    const btn = document.getElementById('wish-open');
+    if (btn) btn.setAttribute('aria-label', `Mở danh sách yêu thích, ${n} sản phẩm`);
+    document.querySelectorAll('[data-wish]').forEach(b => {
+      const on = list.includes(b.dataset.wish);
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+      const label = b.querySelector('[data-wish-label]');
+      if (label) label.textContent = on ? 'Đã yêu thích' : 'Yêu thích';
+    });
+  }
+};
+
+// Sản phẩm đã xem gần đây (trang chi tiết ghi vào, tối đa 8 món)
+const Recent = {
+  KEY: 'akio-recent',
+  ids() { const v = Store.get(this.KEY, []); return Array.isArray(v) ? v.filter(id => findProduct(id)) : []; },
+  add(id) { Store.set(this.KEY, [id, ...this.ids().filter(x => x !== id)].slice(0, 8)); }
+};
+
 /* ---------- Thông báo nhỏ (toast) ---------- */
 let toastTimer;
 function toast(msg) {
@@ -78,16 +112,24 @@ function renderHeader() {
       <a class="site-logo" href="index.html" aria-label="Akio – Trang chủ">AKIO</a>
       <nav class="site-menu${open ? ' open' : ''}" id="site-menu" aria-label="Menu chính">
         ${NAV.map(([k, href, label]) => `<a href="${href}"${k === page ? ' class="on" aria-current="page"' : ''}>${label}</a>`).join('')}
-        ${u ? `<a href="orders.html" class="m-only">Đơn hàng của tôi</a><a href="#" class="m-only" data-signout>Đăng xuất (${esc(u.name)})</a>` : `<a href="#" class="m-only" data-auth="signup">Tạo tài khoản</a>`}
+        ${u ? `<a href="orders.html" class="m-only">Đơn hàng của tôi</a><a href="#" class="m-only" data-signout>Đăng xuất (${esc(u.name)})</a>` : `<a href="#" class="m-only" data-auth="signin">Đăng nhập</a><a href="#" class="m-only" data-auth="signup">Tạo tài khoản</a>`}
       </nav>
       <div class="site-sign">
         ${u
           ? `<span class="site-user">Xin chào, <b>${esc(u.name)}</b></span><a class="site-orders${page === 'orders' ? ' on' : ''}" href="orders.html">Đơn hàng</a><button type="button" class="site-out" data-signout>Đăng xuất</button>`
           : `<button type="button" class="site-in" data-auth="signin">Đăng nhập</button><button type="button" class="site-su" data-auth="signup">Đăng ký</button>`}
+        <button type="button" class="site-icon" id="search-open" aria-label="Tìm kiếm" aria-controls="site-sbar" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+        <button type="button" class="site-icon" id="wish-open"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.3 4.5 6.8 4.5c2.1 0 3.6 1.2 5.2 3 1.6-1.8 3.1-3 5.2-3 3.5 0 5.4 3.5 4.1 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg><span class="badge" data-wish-count>0</span></button>
         <button type="button" class="site-cart" id="cart">🛒<span class="badge" data-cart-count>0</span></button>
       </div>
-    </header></div></div>`;
+    </header>
+    <form class="site-sbar" id="site-sbar" role="search" action="products.html" hidden>
+      <label for="site-q" class="vh">Tìm sản phẩm</label>
+      <input id="site-q" name="q" type="search" placeholder="Bạn đang tìm gì? vd. sofa, ghế bành, gỗ sồi…" autocomplete="off">
+      <button type="submit">Tìm</button>
+    </form></div></div>`;
   Cart.render();
+  Wish.render();
 }
 
 function renderFooter() {
@@ -277,6 +319,16 @@ document.addEventListener('click', async e => {
     return;
   }
   if (e.target.closest('#cart')) { openCart(); return; }
+  const w = e.target.closest('[data-wish]');
+  if (w) { e.preventDefault(); if (w.dataset.wish) Wish.toggle(w.dataset.wish); return; }
+  if (e.target.closest('#wish-open')) { openWish(); return; }
+  if (e.target.closest('#search-open')) {
+    const bar = document.getElementById('site-sbar'), b = document.getElementById('search-open'), open = bar.hidden;
+    bar.hidden = !open; b.setAttribute('aria-expanded', open);
+    if (open) document.getElementById('site-q').focus();
+    return;
+  }
+  if (e.target.closest('#to-top')) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   const add = e.target.closest('[data-add]');
   if (add) {
     e.preventDefault();
@@ -298,6 +350,45 @@ function closeMenu() {
   if (!m || !m.classList.contains('open')) return;
   m.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); b.textContent = '☰'; b.setAttribute('aria-label', 'Mở menu');
 }
+
+/* ---------- Cửa sổ yêu thích ---------- */
+function openWish() {
+  const box = Modal.open(`<h2 id="mdl-title">Sản phẩm yêu thích</h2><p class="muted" id="wish-sub"></p><div id="wish-body"></div>`, true);
+  const paint = () => {
+    if (!document.contains(box)) return;
+    const list = Wish.ids().map(findProduct);
+    box.querySelector('#wish-sub').textContent = list.length ? `${list.length} sản phẩm` : 'Chưa có sản phẩm nào.';
+    box.querySelector('#wish-body').innerHTML = list.length
+      ? `<ul class="cart-list">${list.map(p => `
+        <li><img src="${esc(p.img)}" alt="">
+          <div><a href="product.html#${encodeURIComponent(p.id)}">${esc(p.name)}</a><small>${money(p.price)}${p.old ? ` · <s>${money(p.old)}</s>` : ''}</small>
+            <button type="button" class="btn-line wish-add" data-add="${esc(p.id)}">Thêm vào giỏ</button></div>
+          <button type="button" class="cart-rm" data-wish="${esc(p.id)}">Bỏ</button></li>`).join('')}</ul>`
+      : `<div class="cart-empty">Bấm ♡ trên sản phẩm để lưu lại món bạn thích.<br><br><a class="btn-main" style="display:inline-grid;place-items:center;width:auto;padding:0 28px" href="products.html">Xem sản phẩm</a></div>`;
+  };
+  paint();
+  box.addEventListener('click', e => { if (e.target.closest('[data-wish]')) setTimeout(paint, 0); });
+}
+
+// Tìm kiếm trên header: trang Sản phẩm tự đọc ?q= và lọc
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'site-sbar') return;
+  const q = document.getElementById('site-q').value.trim();
+  if (!q) { e.preventDefault(); document.getElementById('site-q').focus(); }
+});
+document.addEventListener('keydown', e => {
+  const bar = document.getElementById('site-sbar');
+  if (e.key === 'Escape' && bar && !bar.hidden) { bar.hidden = true; document.getElementById('search-open').setAttribute('aria-expanded', 'false'); }
+});
+
+// Nút lên đầu trang
+(() => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.id = 'to-top'; b.setAttribute('aria-label', 'Lên đầu trang'); b.textContent = '↑'; b.hidden = true;
+  document.body.appendChild(b);
+  const sync = () => { b.hidden = window.scrollY < 600; };
+  window.addEventListener('scroll', sync, { passive: true }); sync();
+})();
 
 renderHeader();
 renderFooter();
