@@ -80,6 +80,12 @@
 .ok-box p{margin:4px 0;color:#555;font-size:15px}
 .ok-act{display:flex;gap:12px;justify-content:center;margin-top:28px;flex-wrap:wrap}
 .ok-act a{display:inline-grid;place-items:center;width:auto;padding:0 28px;height:48px}
+.ok-ic.is-cancelled{background:#9a9a9a}
+.ok-top .ok-status{margin-top:12px;font-size:14px}
+.ok-act .btn-cancel{height:48px;padding:0 28px;border-color:#c0392b;color:#c0392b}
+.ok-act .btn-cancel:hover:not(:disabled){background:#fdecea}
+.ok-act .btn-cancel:disabled{opacity:.6;cursor:wait}
+.ok-err{background:#fdecea;color:#a3261a;border-radius:14px;padding:12px 16px;margin:20px 0 0;text-align:center;font-size:15px}
 
 @media(max-width:1000px){
   .co{grid-template-columns:1fr}
@@ -107,6 +113,8 @@
 .ol-side{text-align:right}
 .ol-side b{display:block;font-size:17px;color:var(--dk);margin-top:6px}
 .ol-st{display:inline-block;background:#fff7e6;color:#9a5b00;border-radius:12px;padding:3px 10px;font-size:12px;font-weight:600}
+.ol-st.is-cancelled{background:#f1f1f1;color:#777}
+.ol-row.is-cancelled .ol-imgs img{opacity:.55}
 .ol-empty{text-align:center;color:var(--g2);padding:40px 0}
 .ol-empty h2{color:var(--dk)}
 @media(max-width:560px){

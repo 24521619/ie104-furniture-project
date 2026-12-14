@@ -212,15 +212,15 @@ Trả về đơn ở trên. Chỉ xem được đơn đã đặt **trong session
 | Method & đường dẫn | Body | Thành công trả `data` | Lỗi |
 |---|---|---|---|
 | `GET /api/auth/me` | — | `{ "name", "email" }` hoặc `null` nếu chưa đăng nhập | — |
-| `POST /api/auth/register` | `{ "name", "email", "password" }` | `201` `{ "name", "email" }` và đăng nhập luôn | `422` + `fields` (`name` 2–60 ký tự, `email` hợp lệ, `password` 6–100 ký tự); `409` + `fields.email` nếu email đã có |
-| `POST /api/auth/login` | `{ "email", "password" }` | `{ "name", "email" }` | `422` thiếu email/mật khẩu; `401` `"Email hoặc mật khẩu không đúng."`; `429` sai quá 5 lần trong 10 phút |
+| `POST /api/auth/register` | `{ "name", "email", "password" }` | `201` `{ "name", "email" }` và đăng nhập luôn | `422` + `fields` (`name` 2–60 ký tự, `email` hợp lệ, `password` 8–100 ký tự, có cả chữ và số, không phổ biến, không trùng email); `409` + `fields.email` nếu email đã có; `429` quá 10 lần đăng ký / giờ / IP |
+| `POST /api/auth/login` | `{ "email", "password" }` | `{ "name", "email" }` | `422` thiếu email/mật khẩu; `401` `"Email hoặc mật khẩu không đúng."`; `429` sai quá 5 lần trong 10 phút (theo IP + email) hoặc quá 20 lần đăng nhập / 15 phút / IP |
 | `POST /api/auth/logout` | — | `null` | — |
 
 - Mật khẩu băm bằng **scrypt** (module `crypto` có sẵn của Node.js) + salt ngẫu nhiên; so sánh bằng `timingSafeEqual`. Không lưu chữ thường, không bao giờ trả mật khẩu/hash về.
 - Tài khoản lưu ở `backend/data/users.json` (đổi bằng biến môi trường `USERS_FILE`) → khởi động lại server vẫn còn. File này nằm trong `.gitignore`.
 - Email không phân biệt hoa thường, tự cắt khoảng trắng.
 - Đăng nhập / đăng ký: đổi mã session (chống chiếm phiên) nhưng **giữ nguyên giỏ hàng**.
-- Đăng xuất: xoá người dùng và các đơn trong phiên (để người sau trên cùng máy không xem được địa chỉ, số điện thoại), **giữ giỏ hàng**.
+- Đăng xuất: **cấp session ID mới**, xoá người dùng và các đơn trong phiên (để người sau trên cùng máy không xem được địa chỉ, số điện thoại), **giữ giỏ hàng**.
 - Bản mock của frontend kiểm tra mật khẩu bằng một hàm băm đơn giản lưu trong `localStorage` — chỉ để demo giao diện, không an toàn như server.
 
 ### `GET /api/orders` — Đơn hàng của tôi
@@ -232,6 +232,22 @@ Trả về mảng đơn (cấu trúc như mục 5), mới nhất trước:
 
 Đơn đặt khi đã đăng nhập được lưu vào tài khoản, nên `GET /api/orders/:code` cũng xem được sau khi đăng nhập lại.
 
+### `POST /api/orders/:code/cancel` — Huỷ đơn hàng
+
+Không cần body. Thành công trả `200` và đơn đã cập nhật: `"status": "cancelled"`, thêm `"cancelledAt"` (thời điểm huỷ, ISO).
+
+| Trường hợp | Kết quả |
+|---|---|
+| Đơn đang `pending` (Chờ xác nhận), thuộc phiên hiện tại hoặc tài khoản đang đăng nhập | `200` |
+| Không tìm thấy đơn, hoặc đơn của người khác | `404` `"Không tìm thấy đơn hàng."` |
+| Đơn đã huỷ trước đó | `409` `"Đơn hàng này đã được huỷ trước đó."` |
+| Đơn đã `confirmed` / `shipping` / `done` | `409` `"Đơn hàng đã được xác nhận nên không thể huỷ. Vui lòng liên hệ cửa hàng."` |
+| Không ghi được `users.json` | `500`, đơn giữ nguyên trạng thái |
+
+- Đơn của tài khoản được ghi vào `users.json` **trước**, sau đó mới cập nhật bản trong phiên.
+- Mã đơn không phân biệt hoa thường.
+- Giao diện: nút **Huỷ đơn hàng** ở trang `order-success.html#<mã đơn>` (chỉ hiện khi đơn đang chờ xác nhận, có hỏi xác nhận trước khi huỷ); trang "Đơn hàng của tôi" hiện nhãn **Đã huỷ** màu xám.
+
 ---
 
 ## 7. Phân công gợi ý theo bảng việc
@@ -242,7 +258,7 @@ Trả về mảng đơn (cấu trúc như mục 5), mới nhất trước:
 | Cấu hình Session | `express-session` (hoặc tương đương) cho giỏ hàng, đơn hàng, người dùng |
 | API danh sách & chi tiết | `GET /api/products`, `GET /api/products/:id` |
 | Logic giỏ hàng | `GET/POST /api/cart`, `PATCH/DELETE /api/cart/items/:lineId` |
-| Đặt hàng | `POST /api/orders`, `GET /api/orders`, `GET /api/orders/:code` |
+| Đặt hàng | `POST /api/orders`, `GET /api/orders`, `GET /api/orders/:code`, `POST /api/orders/:code/cancel` |
 | Tài khoản | `/api/auth/register`, `/login`, `/logout`, `/me` |
 | Tìm kiếm & lọc | tham số `q`, `cat`, `min`, `max`, `page`, `limit` của `GET /api/products` |
 | Validate & phản hồi lỗi | định dạng lỗi ở mục 2 + bảng quy tắc ở mục 5 |

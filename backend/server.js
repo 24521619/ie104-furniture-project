@@ -2,44 +2,111 @@
 const express = require("express");
 const session = require("express-session");
 const path = require("path");
+
 const productRoutes = require("./routes/products");
 const cartRoutes = require("./routes/cart");
 const orderRoutes = require("./routes/orders");
 const authRoutes = require("./routes/auth");
+
 const { errorHandler, notFoundApi } = require("./lib/errors");
+const { securityHeaders, rateLimit } = require("./lib/security");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+const isProduction = process.env.NODE_ENV === "production";
+
+// ==================== CẤU HÌNH SERVER ====================
+
+// Không công khai framework đang sử dụng
+app.disable("x-powered-by");
+
+// Bắt buộc sử dụng khóa bí mật khi triển khai
+if (isProduction && !process.env.SESSION_SECRET) {
+    throw new Error("SESSION_SECRET is required in production");
+}
+
+// Hỗ trợ HTTPS thông qua reverse proxy của hosting
+if (isProduction) {
+    app.set("trust proxy", 1);
+}
 
 // Đọc dữ liệu sản phẩm có sẵn của nhóm
 const { products, categories } = require("../data/products.json");
 
+// ==================== MIDDLEWARE ====================
+
+// Header bảo mật cho mọi trang và API (CSP, chống clickjacking, nosniff…)
+app.use(securityHeaders);
+
+// Giới hạn số lần gọi theo IP để chống dò mật khẩu và tạo tài khoản rác.
+// Có thể chỉnh bằng biến môi trường khi cần (vd. lúc chạy kiểm thử).
+const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: Number(process.env.LOGIN_LIMIT) || 20,
+    message: "Bạn thử đăng nhập quá nhiều lần. Vui lòng thử lại sau 15 phút."
+});
+const registerLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: Number(process.env.REGISTER_LIMIT) || 10,
+    message: "Bạn đã tạo quá nhiều tài khoản. Vui lòng thử lại sau 1 giờ."
+});
+app.use("/api/auth/login", loginLimiter);
+app.use("/api/auth/register", registerLimiter);
+
 // Cho phép Server xử lý JSON
+// Giới hạn kích thước dữ liệu gửi lên là 20KB
 app.use(express.json({ limit: "20kb" }));
 
+// Không lưu cache dữ liệu API
+app.use("/api", (req, res, next) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    next();
+});
+
+// ==================== SESSION & COOKIE ====================
+
 // Cấu hình Session
-app.use(session({
+const sessionMiddleware = session({
     secret: process.env.SESSION_SECRET || "akio-ie104-local-dev",
+
     resave: false,
-    saveUninitialized: true,
+    saveUninitialized: false,
+
     cookie: {
         httpOnly: true,
-        sameSite: "lax"
+        secure: isProduction,
+        sameSite: "lax",
+        maxAge: 24 * 60 * 60 * 1000
     }
-}));
+});
+
+// Chỉ sử dụng Session cho các API cần lưu trạng thái
+const sessionPaths = [
+    "/api/cart",
+    "/api/orders",
+    "/api/auth"
+];
+
+app.use(sessionPaths, sessionMiddleware);
 
 // Khởi tạo dữ liệu Session
-app.use((req, res, next) => {
-    if (!req.session.cart) {
+app.use(sessionPaths, (req, res, next) => {
+
+    // Giỏ hàng lưu dưới dạng mảng
+    if (!Array.isArray(req.session.cart)) {
         req.session.cart = [];
     }
 
-    // Đơn hàng lưu dạng object { "AKIO-...": đơn } — KHÔNG dùng mảng
-    // (mảng có key chữ sẽ bị mất khi session được lưu)
-    if (!req.session.orders || Array.isArray(req.session.orders)) {
+    // Đơn hàng lưu dưới dạng object
+    if (
+        !req.session.orders ||
+        typeof req.session.orders !== "object" ||
+        Array.isArray(req.session.orders)
+    ) {
         req.session.orders = {};
     }
 
+    // Thông tin người dùng hiện tại
     if (req.session.user === undefined) {
         req.session.user = null;
     }
@@ -47,13 +114,20 @@ app.use((req, res, next) => {
     next();
 });
 
+// ==================== REST API ====================
+
 // API kiểm tra Server
 app.get("/api/health", (req, res) => {
     res.json({
         data: {
             status: "ok",
             version: "1.3.0",
-            features: ["products", "cart", "orders", "auth"],
+            features: [
+                "products",
+                "cart",
+                "orders",
+                "auth"
+            ],
             totalProducts: products.length,
             totalCategories: categories.length
         }
@@ -69,27 +143,40 @@ app.use("/api/cart", cartRoutes);
 // API đặt hàng
 app.use("/api/orders", orderRoutes);
 
-// API tài khoản (đăng ký, đăng nhập, đăng xuất)
+// API tài khoản
 app.use("/api/auth", authRoutes);
 
-// Các API chưa được triển khai phải trả về lỗi JSON thay vì HTML.
+// API không tồn tại trả về lỗi JSON
 app.use("/api", notFoundApi);
 
-// Server phục vụ giao diện Frontend
+// ==================== FRONTEND ====================
 
 const frontendPath = path.join(__dirname, "..");
 
-// Phục vụ CSS, JS và hình ảnh
-app.use("/css", express.static(path.join(frontendPath, "css")));
-app.use("/js", express.static(path.join(frontendPath, "js")));
-app.use("/images", express.static(path.join(frontendPath, "images")));
+// Phục vụ CSS, JavaScript và hình ảnh
+app.use(
+    "/css",
+    express.static(path.join(frontendPath, "css"))
+);
+
+app.use(
+    "/js",
+    express.static(path.join(frontendPath, "js"))
+);
+
+app.use(
+    "/images",
+    express.static(path.join(frontendPath, "images"))
+);
 
 // Hiển thị trang chủ
 app.get("/", (req, res) => {
-    res.sendFile(path.join(frontendPath, "index.html"));
+    res.sendFile(
+        path.join(frontendPath, "index.html")
+    );
 });
 
-// Hiển thị các trang HTML
+// Danh sách các trang HTML được phép truy cập
 const pages = [
     "index.html",
     "products.html",
@@ -101,17 +188,34 @@ const pages = [
 
 pages.forEach(page => {
     app.get("/" + page, (req, res) => {
-        res.sendFile(path.join(frontendPath, page));
+        res.sendFile(
+            path.join(frontendPath, page)
+        );
     });
 });
 
+// ==================== ERROR HANDLER ====================
 
-// Trả về lỗi JSON thống nhất (lib/errors.js của Đức Phúc): giữ đúng mã 400/404/422 và fields
+// Trả về lỗi JSON thống nhất
 app.use(errorHandler);
 
+// ==================== START SERVER ====================
+
 // Khởi động Server
-app.listen(PORT, () => {
+app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running at http://localhost:${PORT}`);
-    console.log("Akio backend v1.3.0 — API: sản phẩm, giỏ hàng, đơn hàng, tài khoản (đăng ký / đăng nhập)");
-    console.log("Thư mục web:", path.resolve(__dirname, ".."));
+
+    console.log(
+        "Akio backend v1.3.0 — API: sản phẩm, giỏ hàng, đơn hàng, tài khoản (đăng ký / đăng nhập)"
+    );
+
+    console.log(
+        "Thư mục web:",
+        path.resolve(__dirname, "..")
+    );
+
+    console.log(
+        "Environment:",
+        isProduction ? "production" : "development"
+    );
 });

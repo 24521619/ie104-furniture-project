@@ -68,6 +68,17 @@ const RULES = {
   email: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/,
   phone: /^(0|\+84)(3|5|7|8|9)\d{8}$/ // số di động Việt Nam, vd. 0912345678 hoặc +84912345678
 };
+// Quy tắc mật khẩu giống backend (routes/auth.js) để báo lỗi ngay trên form.
+// Danh sách mật khẩu phổ biến đầy đủ chỉ nằm ở server.
+function passwordHint(pw, email) {
+  pw = String(pw || ''); email = String(email || '').trim().toLowerCase();
+  if (pw.length < 8) return 'Mật khẩu cần ít nhất 8 ký tự.';
+  if (pw.length > 100) return 'Mật khẩu tối đa 100 ký tự.';
+  if (!/[A-Za-zÀ-ỹ]/.test(pw) || !/\d/.test(pw)) return 'Mật khẩu cần có cả chữ và số.';
+  const low = pw.toLowerCase();
+  if (email && (low === email || low === email.split('@')[0])) return 'Mật khẩu không được trùng với email.';
+  return '';
+}
 const normPhone = s => String(s || '').replace(/[\s.-]/g, '');
 
 function validateOrder(o) {
@@ -184,6 +195,17 @@ const Mock = {
     return o;
   },
 
+  cancelOrder(code) {
+    const orders = Store.get('mock-orders', {}), o = orders[code];
+    const u = Store.get('mock-user', null);
+    if (!o || (o.userEmail && !(u && o.userEmail === u.email))) throw new ApiError('Không tìm thấy đơn hàng.', 404);
+    if (o.status === 'cancelled') throw new ApiError('Đơn hàng này đã được huỷ trước đó.', 409);
+    if (o.status !== 'pending') throw new ApiError('Đơn hàng đã được xác nhận nên không thể huỷ. Vui lòng liên hệ cửa hàng.', 409);
+    o.status = 'cancelled'; o.cancelledAt = new Date().toISOString();
+    Store.set('mock-orders', orders);
+    return o;
+  },
+
   me() { return Store.get('mock-user', null); },
 
   register({ name, email, password } = {}) {
@@ -191,7 +213,7 @@ const Mock = {
     name = String(name || '').trim(); email = String(email || '').trim().toLowerCase();
     if (name.length < 2) f.name = 'Vui lòng nhập họ tên.';
     if (!RULES.email.test(email)) f.email = 'Email không đúng định dạng.';
-    if (String(password || '').length < 6) f.password = 'Mật khẩu cần ít nhất 6 ký tự.';
+    const pe = passwordHint(password, email); if (pe) f.password = pe;
     if (Object.keys(f).length) throw new ApiError('Vui lòng kiểm tra lại thông tin.', 422, f);
     const acc = Store.get('mock-accounts', {});
     if (acc[email]) throw new ApiError('Email này đã được đăng ký.', 409, { email: 'Email này đã được đăng ký. Bạn hãy đăng nhập.' });
@@ -232,6 +254,7 @@ const API = {
   createOrder: body => isMock ? viaMock(() => Mock.createOrder(body)) : request('POST', '/orders', body),
   getOrders: () => isMock ? viaMock(() => Mock.orders()) : request('GET', '/orders'),
   getOrder: code => isMock ? viaMock(() => Mock.order(code)) : request('GET', '/orders/' + encodeURIComponent(code)),
+  cancelOrder: code => isMock ? viaMock(() => Mock.cancelOrder(code)) : request('POST', '/orders/' + encodeURIComponent(code) + '/cancel'),
   // Tài khoản
   me: () => isMock ? viaMock(() => Mock.me()) : request('GET', '/auth/me'),
   register: body => isMock ? viaMock(() => Mock.register(body)) : request('POST', '/auth/register', body),

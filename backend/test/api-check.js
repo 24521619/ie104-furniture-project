@@ -99,10 +99,10 @@ const GOOD = { name: 'Bùi Đức Phúc', phone: '0912 345 678', email: '', city
   r = await C('POST', '/api/auth/register', { name: 'A', email: 'sai', password: '1' });
   ok(r.status === 422 && r.json.error.fields.email && r.json.error.fields.password, 'đăng ký sai → 422 kèm fields');
   await C('POST', '/api/cart', { productId: 'side-table', qty: 1 });
-  r = await C('POST', '/api/auth/register', { name: 'Kiểm Tra', email, password: 'matkhau123' });
+  r = await C('POST', '/api/auth/register', { name: 'Kiểm Tra', email, password: 'Kiemtra2026' });
   ok(r.status === 201 && r.json.data.email === email && !('password' in r.json.data) && !('hash' in r.json.data), 'đăng ký đúng → 201, không trả mật khẩu');
   ok((await C('GET', '/api/cart')).json.data.count === 1, 'đăng ký xong vẫn giữ giỏ hàng');
-  r = await C('POST', '/api/auth/register', { name: 'Trùng', email: email.toUpperCase(), password: 'matkhau123' });
+  r = await C('POST', '/api/auth/register', { name: 'Trùng', email: email.toUpperCase(), password: 'Kiemtra2026' });
   ok(r.status === 409, 'email trùng (khác hoa thường) → 409');
   r = await C('POST', '/api/orders', GOOD);
   const myCode = r.json && r.json.data && r.json.data.code;
@@ -112,12 +112,128 @@ const GOOD = { name: 'Bùi Đức Phúc', phone: '0912 345 678', email: '', city
   ok((await C('GET', '/api/orders/' + myCode)).status === 404, 'đăng xuất rồi thì không xem được đơn');
   r = await D('POST', '/api/auth/login', { email, password: 'saimatkhau' });
   ok(r.status === 401 && r.json.error.message === 'Email hoặc mật khẩu không đúng.', 'sai mật khẩu → 401');
-  r = await D('POST', '/api/auth/login', { email: email.toUpperCase(), password: 'matkhau123' });
+  r = await D('POST', '/api/auth/login', { email: email.toUpperCase(), password: 'Kiemtra2026' });
   ok(r.status === 200 && r.json.data.name === 'Kiểm Tra', 'đăng nhập ở máy khác → 200');
   r = await D('GET', '/api/orders');
   ok(r.status === 200 && r.json.data.some(o => o.code === myCode), 'thấy lại đơn cũ trong "Đơn hàng của tôi"');
   ok((await D('GET', '/api/orders/' + myCode)).status === 200, 'mở được chi tiết đơn cũ');
   ok((await B('GET', '/api/orders')).json.data.every(o => o.code !== myCode), 'người khác không thấy đơn này');
+
+  // Kiểm tra bảo mật khi chuyển đổi tài khoản
+  console.log('\nBảo mật khi chuyển tài khoản');
+
+  const E = client();
+
+  const secondEmail =
+    `kiemtra-switch-${Date.now()}@example.com`;
+
+  // Tạo một tài khoản khác
+  r = await E('POST', '/api/auth/register', {
+    name: 'Tai Khoan B',
+    email: secondEmail,
+    password: 'Kiemtra2026'
+  });
+
+  ok(
+    r.status === 201,
+    'tạo tài khoản B thành công'
+  );
+
+  // Tài khoản A đang đăng nhập trên client D
+  await D('POST', '/api/cart', {
+    productId: 'side-table',
+    qty: 1
+  });
+
+  r = await D('POST', '/api/orders', GOOD);
+
+  const switchCode = r.json?.data?.code;
+
+  ok(
+    r.status === 201 && !!switchCode,
+    'tài khoản A tạo đơn hàng thành công'
+  );
+
+  // Chuyển trực tiếp từ A sang B, không đăng xuất
+  r = await D('POST', '/api/auth/login', {
+    email: secondEmail,
+    password: 'Kiemtra2026'
+  });
+
+  ok(
+    r.status === 200 &&
+    r.json?.data?.email === secondEmail,
+    'chuyển trực tiếp từ tài khoản A sang B'
+  );
+
+  // B không được thấy đơn hàng của A trong danh sách
+  r = await D('GET', '/api/orders');
+
+  ok(
+    !!switchCode &&
+    r.status === 200 &&
+    Array.isArray(r.json?.data) &&
+    r.json.data.every(o => o.code !== switchCode),
+    'tài khoản B không thấy đơn hàng của A'
+  );
+
+  // B không được truy cập trực tiếp bằng mã đơn
+  r = await D('GET', '/api/orders/' + switchCode);
+
+  ok(
+    !!switchCode && r.status === 404,
+    'tài khoản B không mở được chi tiết đơn của A'
+  );
+
+  // Đăng nhập lại tài khoản A
+  r = await D('POST', '/api/auth/login', {
+    email,
+    password: 'Kiemtra2026'
+  });
+
+  const restoredOrder =
+    await D('GET', '/api/orders/' + switchCode);
+
+  ok(
+    !!switchCode &&
+    r.status === 200 &&
+    restoredOrder.status === 200 &&
+    restoredOrder.json?.data?.code === switchCode,
+    'tài khoản A vẫn xem được đơn của chính mình'
+  );
+
+  console.log('\nHuỷ đơn hàng');
+  // Tài khoản A (đang đăng nhập trên D) huỷ đơn switchCode
+  r = await E('POST', '/api/orders/' + switchCode + '/cancel');
+  ok(r.status === 404, 'tài khoản khác không huỷ được đơn của A');
+  r = await D('POST', '/api/orders/' + switchCode + '/cancel');
+  ok(r.status === 200 && r.json?.data?.status === 'cancelled', 'chủ đơn huỷ được đơn đang chờ xác nhận');
+  r = await D('POST', '/api/orders/' + switchCode + '/cancel');
+  ok(r.status === 409, 'huỷ lại đơn đã huỷ → 409');
+  r = await D('GET', '/api/orders');
+  ok(r.json?.data?.find(o => o.code === switchCode)?.status === 'cancelled', 'danh sách đơn hiển thị trạng thái đã huỷ');
+  // Khách chưa đăng nhập huỷ đơn trong phiên của mình
+  const G = client();
+  await G('POST', '/api/cart', { productId: 'side-table', qty: 1 });
+  const guestCode = (await G('POST', '/api/orders', GOOD)).json?.data?.code;
+  r = await A('POST', '/api/orders/' + guestCode + '/cancel');
+  ok(r.status === 404, 'phiên khác không huỷ được đơn của khách');
+  r = await G('POST', '/api/orders/' + guestCode + '/cancel');
+  ok(r.status === 200 && r.json?.data?.status === 'cancelled', 'khách chưa đăng nhập huỷ được đơn của mình');
+
+  console.log('\nBảo mật');
+  const page = await fetch(BASE + '/index.html');
+  ok(/frame-ancestors 'none'/.test(page.headers.get('content-security-policy') || ''), 'trang có Content-Security-Policy chống nhúng iframe');
+  ok(page.headers.get('x-frame-options') === 'DENY' && page.headers.get('x-content-type-options') === 'nosniff', 'có X-Frame-Options và X-Content-Type-Options');
+  ok(!page.headers.get('x-powered-by'), 'không lộ X-Powered-By');
+  r = await A('POST', '/api/auth/register', { name: 'Yếu', email: `yeu-${Date.now()}@example.com`, password: '123456' });
+  ok(r.status === 422 && !!r.json?.error?.fields?.password, 'mật khẩu yếu 123456 bị từ chối');
+  // Đăng xuất phải đổi session ID
+  const loginRes = await fetch(BASE + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: 'Kiemtra2026' }) });
+  const sidLogin = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+  const logoutRes = await fetch(BASE + '/api/auth/logout', { method: 'POST', headers: { Cookie: sidLogin } });
+  const sidLogout = (logoutRes.headers.get('set-cookie') || '').split(';')[0];
+  ok(logoutRes.status === 200 && sidLogout.startsWith('connect.sid=') && sidLogout !== sidLogin, 'đăng xuất cấp session ID mới');
 
   console.log('\nKhác');
   r = await A('GET', '/api/khong-co');

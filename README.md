@@ -55,7 +55,7 @@ ie104-furniture-project/
     ├── routes/
     │   ├── products.js   GET /api/products, /api/products/:id
     │   ├── cart.js       /api/cart (thêm, sửa, xoá)
-    │   ├── orders.js     /api/orders (đặt hàng, danh sách, chi tiết)
+    │   ├── orders.js     /api/orders (đặt hàng, danh sách, chi tiết, huỷ đơn)
     │   └── auth.js       /api/auth (đăng ký, đăng nhập, đăng xuất, me)
     ├── lib/
     │   ├── filter.js     tìm kiếm không dấu, lọc danh mục/giá, phân trang
@@ -115,6 +115,7 @@ Chi tiết từng API (dữ liệu gửi lên, trả về, mã lỗi, quy tắc 
 | POST | `/api/orders` | Đặt hàng |
 | GET | `/api/orders` | Đơn hàng của tôi |
 | GET | `/api/orders/:code` | Xem một đơn |
+| POST | `/api/orders/:code/cancel` | Huỷ đơn đang chờ xác nhận |
 | GET | `/api/auth/me` | Người đang đăng nhập |
 | POST | `/api/auth/register`, `/login`, `/logout` | Đăng ký, đăng nhập, đăng xuất |
 
@@ -124,6 +125,19 @@ Mọi lỗi trả về dạng `{ "error": { "message": "...", "fields": { ... } 
 
 Trong `js/api.js`: `API_MODE = 'server'` (mặc định khi nộp) hoặc `'mock'`. Chế độ `mock` dùng dữ liệu trong `js/data.js` và `localStorage` - dùng khi chỉ cần xem giao diện, có thể mở bằng Live Server.
 
+## Bảo mật đã áp dụng
+
+| Hạng mục | Cách làm | File |
+|---|---|---|
+| Mật khẩu | Băm scrypt + salt ngẫu nhiên, so sánh `timingSafeEqual`; ≥ 8 ký tự, có chữ và số, chặn mật khẩu phổ biến và mật khẩu trùng email | `backend/lib/users.js`, `backend/routes/auth.js` |
+| Session & cookie | `HttpOnly`, `SameSite=Lax`, `Secure` khi production; đổi session ID khi đăng nhập **và đăng xuất**; bắt buộc `SESSION_SECRET` khi production | `backend/server.js`, `backend/routes/auth.js` |
+| Dò mật khẩu | Khoá 10 phút sau 5 lần sai (theo IP + email, nên kẻ xấu không khoá được tài khoản của người khác); tối đa 20 lần đăng nhập / 15 phút / IP | `backend/routes/auth.js`, `backend/lib/security.js` |
+| Tài khoản rác | Tối đa 10 lần đăng ký / giờ / IP | `backend/lib/security.js` |
+| Header bảo mật | `Content-Security-Policy` (chỉ cho script của trang, chặn nhúng iframe), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`; HSTS khi production; ẩn `X-Powered-By` | `backend/lib/security.js` |
+| XSS | Mọi dữ liệu người dùng được `esc()` trước khi đưa vào HTML | `js/data.js` và các trang |
+| Giá & đơn hàng | Giá tính ở server; chỉ chủ đơn mới xem / huỷ được đơn | `backend/routes/orders.js` |
+| File dữ liệu | `users.json` quyền 600, nằm ngoài thư mục được phục vụ, không đưa lên Git | `backend/lib/users.js`, `.gitignore` |
+
 ## 8. Lỗi thường gặp
 
 | Hiện tượng | Nguyên nhân / cách sửa |
@@ -132,7 +146,9 @@ Trong `js/api.js`: `API_MODE = 'server'` (mặc định khi nộp) hoặc `'mock
 | `EADDRINUSE: address already in use :::3000` | Cổng 3000 đang bị chiếm → tắt server cũ hoặc `PORT=4000 npm start` |
 | Giỏ hàng luôn về 0 | Đang mở bằng file hoặc Live Server → mở `http://localhost:3000` |
 | Trang báo "Không kết nối được máy chủ" | Server chưa chạy hoặc đã tắt |
-| Đăng nhập báo "Bạn đã nhập sai quá nhiều lần" | Sai mật khẩu 5 lần → chờ 10 phút hoặc khởi động lại server |
+| Đăng nhập báo "Bạn đã nhập sai quá nhiều lần" | Sai mật khẩu 5 lần (trên cùng máy, cùng email) → chờ 10 phút hoặc khởi động lại server |
+| Báo "Bạn thử đăng nhập quá nhiều lần" / "Bạn đã tạo quá nhiều tài khoản" | Giới hạn theo IP: 20 lần đăng nhập / 15 phút, 10 lần đăng ký / 1 giờ. Khi kiểm thử chạy `npm run check` nhiều lần liên tiếp → khởi động lại server, hoặc tăng giới hạn: `REGISTER_LIMIT=100 LOGIN_LIMIT=200 npm start` |
+| Đăng ký báo "Mật khẩu cần có cả chữ và số" / "quá phổ biến" | Mật khẩu cần ≥ 8 ký tự, có cả chữ và số, không phải mật khẩu phổ biến (vd. `12345678`, `password123`) |
 | Muốn xoá hết tài khoản thử | Tắt server, xoá file `backend/data/users.json` |
 | `npm run check` báo không kết nối được | Chưa `npm start` ở terminal khác |
 

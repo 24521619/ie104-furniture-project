@@ -1,6 +1,8 @@
 // API đặt hàng (mục 5 của API.md)
 //   POST /api/orders        → tạo đơn từ giỏ hàng trong session, xoá giỏ, trả 201 + đơn hàng
 //   GET  /api/orders/:code  → xem lại đơn đã đặt trong session hiện tại
+//   GET  /api/orders        → danh sách đơn (phiên hiện tại + tài khoản)
+//   POST /api/orders/:code/cancel → huỷ đơn đang "Chờ xác nhận"
 //
 // Gắn vào server.js:   app.use('/api/orders', require('./routes/orders'));
 // Cần: express.json() và express-session đã được cấu hình TRƯỚC dòng trên.
@@ -65,11 +67,22 @@ function createOrder(req, res, next) {
       total: cart.total
     };
 
-    // 5. Lưu đơn vào session và xoá giỏ hàng
-    req.session.orders[order.code] = order;
-    req.session.cart = [];
-    // Đã đăng nhập → lưu đơn vào tài khoản để xem lại ở trang "Đơn hàng của tôi"
-    if (req.session.user) users.addOrder(req.session.user.email, order);
+
+// 5. Lưu đơn hàng của tài khoản trước
+// Nếu ghi JSON thất bại, API trả lỗi và giữ nguyên giỏ hàng
+
+if (req.session.user) {
+  users.addOrder(
+    req.session.user.email,
+    order
+  );
+}
+
+// 6. Cập nhật Session sau khi lưu thành công
+req.session.orders[order.code] = order;
+
+// 7. Chỉ xóa giỏ hàng khi tạo đơn thành công
+req.session.cart = [];
 
     res.status(201).json({ data: order });
   } catch (err) { next(err); }
@@ -97,9 +110,45 @@ function listOrders(req, res, next) {
   } catch (err) { next(err); }
 }
 
+// Huỷ đơn: POST /api/orders/:code/cancel
+// - Chỉ huỷ được đơn mà người gọi được phép xem (đơn trong phiên hoặc đơn của tài khoản đang đăng nhập).
+// - Chỉ huỷ được đơn đang "Chờ xác nhận" (pending). Đơn đã xác nhận / đang giao / hoàn tất → 409.
+// - Đơn của tài khoản được ghi vào users.json trước; nếu ghi lỗi thì trả 500 và không đổi gì.
+function cancelOrder(req, res, next) {
+  try {
+    const code = String(req.params.code || '').toUpperCase();
+    const session = req.session || {};
+    const sessionOrder = session.orders && session.orders[code];
+    const accountOrder = session.user && users.orderOf(session.user.email, code);
+
+    // Đơn trong tài khoản là bản chính (có thể đã được cập nhật từ máy khác)
+    const order = accountOrder || sessionOrder;
+    if (!order) throw new ApiError('Không tìm thấy đơn hàng.', 404);
+
+    if (order.status === 'cancelled') {
+      throw new ApiError('Đơn hàng này đã được huỷ trước đó.', 409);
+    }
+    if (order.status !== 'pending') {
+      throw new ApiError('Đơn hàng đã được xác nhận nên không thể huỷ. Vui lòng liên hệ cửa hàng.', 409);
+    }
+
+    const changes = { status: 'cancelled', cancelledAt: new Date().toISOString() };
+
+    // 1. Lưu vào tài khoản trước (lỗi ghi file → 500, phiên không bị đổi)
+    let updated = { ...order, ...changes };
+    if (accountOrder) updated = users.updateOrder(session.user.email, code, changes);
+
+    // 2. Cập nhật bản trong phiên (nếu có)
+    if (sessionOrder) session.orders[code] = { ...sessionOrder, ...changes };
+
+    res.json({ data: updated });
+  } catch (err) { next(err); }
+}
+
 router.post('/', createOrder);
 router.get('/', listOrders);
 router.get('/:code', getOrder);
-router.handlers = { createOrder, getOrder, listOrders }; // để file test gọi trực tiếp
+router.post('/:code/cancel', cancelOrder);
+router.handlers = { createOrder, getOrder, listOrders, cancelOrder }; // để file test gọi trực tiếp
 
 module.exports = router;
