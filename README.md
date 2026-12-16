@@ -6,7 +6,16 @@ Website bán nội thất **Akio**: frontend HTML/CSS/JavaScript thuần, backen
 
 **Chức năng:** xem sản phẩm, tìm kiếm không dấu, lọc theo danh mục / khoảng giá, phân trang · chi tiết sản phẩm, chọn màu · giỏ hàng · thanh toán có kiểm tra form · xác nhận đơn kèm mã · **đăng ký / đăng nhập / đăng xuất** · **đơn hàng của tôi** · giao diện điện thoại.
 
-## 1. Yêu cầu môi trường
+## 1. Phân công thành viên
+
+| Thành viên | Vai trò chính | Trách nhiệm chính | Ghi chú phân bổ |
+|---|---|---|---|
+| **Tú Thanh** | Project Manager / FE | Quản lý tiến độ, kiến trúc Git repo, review PR, kiểm thử end-to-end, code UI khung (Header, Footer, Danh mục, Chi tiết SP) | Đầu mối báo cáo & UI chính |
+| **Dương Thịnh** | Frontend Developer | Thiết kế Layout/Figma phong cách Nitori, code UI Giỏ hàng, Checkout, Bộ lọc/Search, tương tác DOM/JS | Chuyên sâu hoàn thiện UI/UX |
+| **Thành Phan** | Backend Developer 1 | Xây dựng Server, thiết kế Data Model giả lập (JSON/Mock), Quản lý Session Giỏ hàng, Cookie đơn hàng & API Catalog | Phụ trách Session Cart & Catalog |
+| **Đức Phúc** | Backend Developer 2 | Xử lý Flow đặt hàng (Checkout), Validate form, Xử lý Session Auth/Thông tin khách, Search/Filter Logic & Bug Fixing | Phụ trách Session Order/Auth & Xử lý lỗi |
+
+## 2. Yêu cầu môi trường
 
 | Phần mềm | Phiên bản |
 |---|---|
@@ -14,7 +23,7 @@ Website bán nội thất **Akio**: frontend HTML/CSS/JavaScript thuần, backen
 | npm | đi kèm Node.js |
 | Trình duyệt | Chrome, Edge, Firefox bản mới |
 
-## 2. Cài đặt và chạy
+## 3. Cài đặt và chạy
 
 ```bash
 cd backend
@@ -28,7 +37,7 @@ Mở **http://localhost:3000** trên trình duyệt.
 
 Đổi cổng: `PORT=4000 npm start` (Windows PowerShell: `$env:PORT=4000; npm start`).
 
-## 3. Kiểm thử
+## 4. Kiểm thử
 
 | Lệnh | Kiểm tra gì | Cần server chạy? |
 |---|---|---|
@@ -37,7 +46,7 @@ Mở **http://localhost:3000** trên trình duyệt.
 
 Kết quả đúng: `41 đạt, 0 lỗi` và `51 đạt, 0 lỗi`. `npm run check` tạo thêm một tài khoản thử `kiemtra-…@example.com` mỗi lần chạy.
 
-## 4. Cấu trúc thư mục
+## 5. Cấu trúc thư mục
 
 ```
 ie104-furniture-project/
@@ -68,7 +77,7 @@ ie104-furniture-project/
 
 Server chỉ mở công khai `css/`, `js/`, `images/` và các trang HTML trong danh sách `pages` của `server.js` - mã nguồn backend không xem được từ trình duyệt. **Thêm trang HTML mới thì nhớ thêm tên trang vào `pages`.**
 
-## 5. Kiến trúc session
+## 6. Kiến trúc session
 
 Dùng `express-session` với MemoryStore (lưu trên RAM). Mỗi trình duyệt có một cookie `connect.sid` riêng → giỏ hàng và đơn hàng riêng.
 
@@ -101,7 +110,7 @@ Tài khoản (`backend/data/users.json`):
 
 Giới hạn của MemoryStore: **khởi động lại server thì mất giỏ hàng, phiên đăng nhập và đơn của khách chưa đăng nhập**; tài khoản và đơn của khách có tài khoản vẫn còn (nằm trong `users.json`). Triển khai thật nên dùng database.
 
-## 6. API
+## 7. API
 
 Chi tiết từng API (dữ liệu gửi lên, trả về, mã lỗi, quy tắc kiểm tra) xem **[API.md](API.md)**. Tóm tắt:
 
@@ -121,7 +130,7 @@ Chi tiết từng API (dữ liệu gửi lên, trả về, mã lỗi, quy tắc 
 
 Mọi lỗi trả về dạng `{ "error": { "message": "...", "fields": { ... } } }`; frontend hiển thị nguyên văn `message` và tô đỏ ô có trong `fields`.
 
-## 7. Chế độ mock (chạy frontend không cần backend)
+## 8. Chế độ mock (chạy frontend không cần backend)
 
 Trong `js/api.js`: `API_MODE = 'server'` (mặc định khi nộp) hoặc `'mock'`. Chế độ `mock` dùng dữ liệu trong `js/data.js` và `localStorage` - dùng khi chỉ cần xem giao diện, có thể mở bằng Live Server.
 
@@ -138,7 +147,7 @@ Trong `js/api.js`: `API_MODE = 'server'` (mặc định khi nộp) hoặc `'mock
 | Giá & đơn hàng | Giá tính ở server; chỉ chủ đơn mới xem / huỷ được đơn | `backend/routes/orders.js` |
 | File dữ liệu | `users.json` quyền 600, nằm ngoài thư mục được phục vụ, không đưa lên Git | `backend/lib/users.js`, `.gitignore` |
 
-## 8. Lỗi thường gặp
+## 9. Lỗi thường gặp
 
 | Hiện tượng | Nguyên nhân / cách sửa |
 |---|---|
@@ -151,12 +160,3 @@ Trong `js/api.js`: `API_MODE = 'server'` (mặc định khi nộp) hoặc `'mock
 | Đăng ký báo "Mật khẩu cần có cả chữ và số" / "quá phổ biến" | Mật khẩu cần ≥ 8 ký tự, có cả chữ và số, không phải mật khẩu phổ biến (vd. `12345678`, `password123`) |
 | Muốn xoá hết tài khoản thử | Tắt server, xoá file `backend/data/users.json` |
 | `npm run check` báo không kết nối được | Chưa `npm start` ở terminal khác |
-
-## 9. Phân công thành viên
-
-| Thành viên | Vai trò chính | Trách nhiệm chính | Ghi chú phân bổ |
-|---|---|---|---|
-| **Tú Thanh** | Project Manager / FE | Quản lý tiến độ, kiến trúc Git repo, review PR, kiểm thử end-to-end, code UI khung (Header, Footer, Danh mục, Chi tiết SP) | Đầu mối báo cáo & UI chính |
-| **Dương Thịnh** | Frontend Developer | Thiết kế Layout/Figma phong cách Nitori, code UI Giỏ hàng, Checkout, Bộ lọc/Search, tương tác DOM/JS | Chuyên sâu hoàn thiện UI/UX |
-| **Thành Phan** | Backend Developer 1 | Xây dựng Server, thiết kế Data Model giả lập (JSON/Mock), Quản lý Session Giỏ hàng, Cookie đơn hàng & API Catalog | Phụ trách Session Cart & Catalog |
-| **Đức Phúc** | Backend Developer 2 | Xử lý Flow đặt hàng (Checkout), Validate form, Xử lý Session Auth/Thông tin khách, Search/Filter Logic & Bug Fixing | Phụ trách Session Order/Auth & Xử lý lỗi |
